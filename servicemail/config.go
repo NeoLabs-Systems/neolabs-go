@@ -9,8 +9,12 @@ import (
 
 // Config is the service-email setup read from <PREFIX>_EMAIL_* variables.
 type Config struct {
-	Enabled bool // SMTP host and sender are configured
+	Enabled bool // SMTP host and sender, or a NeoRouter mailbox, are configured
 	Missing []string
+
+	// NeoRouterMailbox is the id of a mailbox in the app's connected
+	// NeoRouter to send through instead of SMTP (<PREFIX>_EMAIL_NEOROUTER_MAILBOX).
+	NeoRouterMailbox string
 
 	Host               string
 	Port               int
@@ -58,6 +62,10 @@ func LoadConfig(prefix string, getenv func(string) string, defaultBrand, default
 	}
 	if c.From == "" {
 		c.Missing = append(c.Missing, prefix+"_EMAIL_FROM")
+	}
+	c.NeoRouterMailbox = get("NEOROUTER_MAILBOX")
+	if c.NeoRouterMailbox != "" {
+		c.Missing = nil
 	}
 	c.Enabled = len(c.Missing) == 0
 

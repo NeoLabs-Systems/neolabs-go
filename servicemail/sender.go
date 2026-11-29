@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -20,8 +21,22 @@ type Mailer interface {
 	Send(ctx context.Context, to string, m Message) error
 }
 
-// Sender delivers mail over SMTP.
-type Sender struct{ Cfg Config }
+// Sender delivers mail over SMTP, or through a NeoRouter mailbox when the
+// config names one (Cfg.NeoRouterMailbox) and NeoRouter is set.
+type Sender struct {
+	Cfg Config
+
+	// NeoRouter returns the app's NeoRouter connection; nil means the app
+	// has none and only SMTP is used.
+	NeoRouter NeoRouterConnection
+	// HTTPClient is used to reach NeoRouter; nil uses http.DefaultClient.
+	HTTPClient *http.Client
+}
+
+// ViaNeoRouter reports whether mail goes through a NeoRouter mailbox.
+func (s Sender) ViaNeoRouter() bool {
+	return s.Cfg.NeoRouterMailbox != "" && s.NeoRouter != nil
+}
 
 var _ Mailer = Sender{}
 
@@ -81,6 +96,12 @@ func (s Sender) message(to string, m Message) (*mail.Msg, error) {
 // Send delivers m to the address. It fails with ErrNotConfigured when email is off.
 func (s Sender) Send(ctx context.Context, to string, m Message) error {
 	if !s.Cfg.Enabled {
+		return ErrNotConfigured
+	}
+	if s.ViaNeoRouter() {
+		return s.sendViaNeoRouter(ctx, to, m)
+	}
+	if s.Cfg.Host == "" || s.Cfg.From == "" {
 		return ErrNotConfigured
 	}
 	msg, err := s.message(to, m)
