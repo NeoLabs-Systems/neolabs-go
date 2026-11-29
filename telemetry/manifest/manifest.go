@@ -1,10 +1,10 @@
-// Package manifest reads and enforces a NeoData app manifest: the list of
+// Package manifest reads and enforces a NeoAnalytics app manifest: the list of
 // events an app may send, the values each property may take, and the panels
-// NeoData draws from them.
+// NeoAnalytics draws from them.
 //
-// The manifest is the contract between an app and NeoData. The app's telemetry
+// The manifest is the contract between an app and NeoAnalytics. The app's telemetry
 // client drops anything the manifest does not declare before it leaves the
-// server, and NeoData rejects it again on arrival, so a report can only ever
+// server, and NeoAnalytics rejects it again on arrival, so a report can only ever
 // carry values someone wrote down and reviewed.
 package manifest
 
@@ -24,7 +24,7 @@ import (
 const (
 	// KindCounter is a number of things that happened, summed over time.
 	KindCounter = "counter"
-	// KindSnapshot is the current state of an installation; NeoData keeps the
+	// KindSnapshot is the current state of an installation; NeoAnalytics keeps the
 	// latest one per installation and day.
 	KindSnapshot = "snapshot"
 	// KindLifecycle is a one-time step of an installation (onboarding funnel).
@@ -100,7 +100,7 @@ type Event struct {
 	Classes []string `yaml:"classes,omitempty" json:"classes,omitempty"`
 }
 
-// Panel is one chart on the app's page in NeoData.
+// Panel is one chart on the app's page in NeoAnalytics.
 type Panel struct {
 	Title string `yaml:"title" json:"title"`
 	Event string `yaml:"event" json:"event"`
@@ -150,7 +150,7 @@ func Parse(raw []byte) (*Manifest, error) {
 	return &m, nil
 }
 
-// Hash is the content hash NeoData stores a manifest under.
+// Hash is the content hash NeoAnalytics stores a manifest under.
 func Hash(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])

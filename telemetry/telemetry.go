@@ -1,6 +1,6 @@
-// Package telemetry reports product statistics of a NeoLabs app to NeoData.
+// Package telemetry reports product statistics of a NeoLabs app to NeoAnalytics.
 //
-// Every app embeds its manifest (neodata.yaml) and creates one Client. The
+// Every app embeds its manifest (neoanalytics.yaml) and creates one Client. The
 // client:
 //
 //   - keeps a random installation id in the data directory, which the admin
@@ -12,7 +12,7 @@
 //   - counts API requests by feature group on the server, so web, native,
 //     CLI and API usage are all covered;
 //   - relays events from the app's own web and native clients, so browsers
-//     never talk to NeoData and NeoLabs never sees a user's address;
+//     never talk to NeoAnalytics and NeoLabs never sees a user's address;
 //   - drops anything its manifest does not declare before it leaves the
 //     server, and keeps the last payload so the app can show exactly what was
 //     sent.
@@ -41,7 +41,7 @@ import (
 	"github.com/NeoLabs-Systems/neolabs-go/telemetry/manifest"
 )
 
-// DefaultEndpoint is the NeoLabs NeoData ingest endpoint.
+// DefaultEndpoint is the NeoLabs NeoAnalytics ingest endpoint.
 const DefaultEndpoint = "https://data.neo.eu.com/v1/ingest"
 
 // Defaults of the reporting rhythm.
@@ -49,7 +49,7 @@ const (
 	DefaultFlushInterval    = 10 * time.Minute
 	DefaultSnapshotInterval = time.Hour
 	stateFile               = "telemetry.json"
-	maxPending              = 2000 // distinct counter keys kept while NeoData is unreachable
+	maxPending              = 2000 // distinct counter keys kept while NeoAnalytics is unreachable
 	maxCount                = 1_000_000
 	sendTimeout             = 10 * time.Second
 )
@@ -59,19 +59,19 @@ type Props map[string]string
 
 // Config configures a Client.
 type Config struct {
-	// Manifest is the app's neodata.yaml. Required.
+	// Manifest is the app's neoanalytics.yaml. Required.
 	Manifest []byte
 	// Version is the running release, e.g. "0.2.2-beta.9".
 	Version string
 	// Channel is the release channel ("stable", "beta", "dev").
 	Channel string
-	// Key is the app's public NeoData write key.
+	// Key is the app's public NeoAnalytics write key.
 	Key string
-	// Endpoint defaults to DefaultEndpoint; NEODATA_ENDPOINT overrides it.
+	// Endpoint defaults to DefaultEndpoint; NEOANALYTICS_ENDPOINT overrides it.
 	Endpoint string
 	// DataDir holds telemetry.json (installation id and steps already sent).
 	DataDir string
-	// Getenv reads ANALYTICS_ENABLED and NEODATA_ENDPOINT; nil means os.Getenv.
+	// Getenv reads ANALYTICS_ENABLED and NEOANALYTICS_ENDPOINT; nil means os.Getenv.
 	Getenv func(string) string
 	// HTTPClient sends the batches; nil means a client with a short timeout.
 	HTTPClient *http.Client
@@ -96,7 +96,7 @@ type Event struct {
 	At time.Time `json:"at"`
 }
 
-// Batch is one request body sent to NeoData.
+// Batch is one request body sent to NeoAnalytics.
 type Batch struct {
 	App      string    `json:"app"`
 	Version  string    `json:"version"`
@@ -191,7 +191,7 @@ func New(cfg Config) (*Client, error) {
 	c.man = m
 	c.manHash = manifest.Hash(cfg.Manifest)
 	c.enabled = Enabled(cfg.Getenv)
-	c.endpoint = strings.TrimSpace(cfg.Getenv("NEODATA_ENDPOINT"))
+	c.endpoint = strings.TrimSpace(cfg.Getenv("NEOANALYTICS_ENDPOINT"))
 	if c.endpoint == "" {
 		c.endpoint = cfg.Endpoint
 	}
@@ -252,7 +252,7 @@ func (c *Client) InstallID() string {
 	return c.st.InstallID
 }
 
-// ResetInstallID replaces the installation id with a new random one. NeoData
+// ResetInstallID replaces the installation id with a new random one. NeoAnalytics
 // then counts this server as a new installation.
 func (c *Client) ResetInstallID() (string, error) {
 	if !c.Enabled() {
@@ -534,7 +534,7 @@ func (c *Client) send(ctx context.Context, body []byte) error {
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("neodata answered %d", resp.StatusCode)
+		return fmt.Errorf("neoanalytics answered %d", resp.StatusCode)
 	}
 	return nil
 }

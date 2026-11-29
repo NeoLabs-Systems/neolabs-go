@@ -1,6 +1,6 @@
 // NeoLabs telemetry for the landing page and the web app. Events go to this
 // server only, which checks them against the app's manifest and forwards
-// counts to NeoData. No cookies, identifiers, paths, URLs or texts are sent.
+// counts to NeoAnalytics. No cookies, identifiers, paths, URLs or texts are sent.
 (function () {
   'use strict';
   var nav = navigator;
