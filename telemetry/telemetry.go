@@ -36,6 +36,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/NeoLabs-Systems/neolabs-go/telemetry/manifest"
@@ -198,6 +199,11 @@ func New(cfg Config) (*Client, error) {
 	if c.endpoint == "" {
 		c.endpoint = DefaultEndpoint
 	}
+	if c.enabled && c.endpoint == DefaultEndpoint && !releaseBuild(cfg.Version) {
+		// Tests and local builds never report to the real service; they can
+		// still point a client at their own endpoint.
+		c.enabled = false
+	}
 	c.http = cfg.HTTPClient
 	if c.http == nil {
 		c.http = &http.Client{Timeout: sendTimeout}
@@ -209,6 +215,19 @@ func New(cfg Config) (*Client, error) {
 	}
 	c.snapshots[manifest.EventHost] = c.hostSnapshot
 	return c, nil
+}
+
+// releaseBuild reports whether a binary may report to the real service: a
+// release version, and not code running under `go test`.
+func releaseBuild(version string) bool {
+	if testing.Testing() {
+		return false
+	}
+	v := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(version), "v"))
+	if v == "" || v == "dev" || v == "unknown" || v == "0.0.0" || strings.Contains(v, "dev") || strings.Contains(v, "dirty") {
+		return false
+	}
+	return manifest.ValidVersion(v)
 }
 
 // Enabled reads ANALYTICS_ENABLED: reporting is on unless it is false/0/off/no.

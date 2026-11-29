@@ -254,7 +254,7 @@ func TestDisabledSendsNothing(t *testing.T) {
 func TestInstallIDPersistsAndResets(t *testing.T) {
 	dir := t.TempDir()
 	mk := func() *Client {
-		c, err := New(Config{Manifest: []byte(testManifest), Version: "1", DataDir: dir, Getenv: func(string) string { return "" }})
+		c, err := New(Config{Manifest: []byte(testManifest), Version: "1", Endpoint: "http://127.0.0.1:1", DataDir: dir, Getenv: func(string) string { return "" }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -324,5 +324,20 @@ func TestAPIUsage(t *testing.T) {
 	}
 	if got["files|ok"] != 1 || got["shares|client_error"] != 1 || len(got) != 2 {
 		t.Fatalf("api usage = %v", got)
+	}
+}
+
+func TestTestsNeverReportToTheRealService(t *testing.T) {
+	c, err := New(Config{Manifest: []byte(testManifest), Version: "2.0.0", DataDir: t.TempDir(), Getenv: func(string) string { return "" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Enabled() {
+		t.Fatal("a client under go test would report to the real service")
+	}
+	for _, v := range []string{"", "dev", "1.2.3-dev", "0.0.0"} {
+		if releaseBuild(v) {
+			t.Errorf("%q counted as a release", v)
+		}
 	}
 }
