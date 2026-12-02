@@ -11,6 +11,17 @@ const compressMinBytes = 1024
 // CompressJSON gzips JSON responses of at least 1 KiB for clients that accept
 // it. Every other body keeps its exact length and byte ranges.
 func CompressJSON() Middleware {
+	return compressWith(isJSONContentType)
+}
+
+// Compress gzips compressible responses (JSON, text, HTML, CSS, JavaScript,
+// SVG, XML) of at least 1 KiB for clients that accept gzip, skipping SSE
+// streams, WebSocket upgrades, already-encoded bodies, and byte ranges.
+func Compress() Middleware {
+	return compressWith(isCompressibleContentType)
+}
+
+func compressWith(match func(string) bool) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodHead || r.Header.Get("Upgrade") != "" ||
@@ -18,17 +29,37 @@ func CompressJSON() Middleware {
 				next.ServeHTTP(w, r)
 				return
 			}
-			cw := &compressWriter{ResponseWriter: w}
+			cw := &compressWriter{ResponseWriter: w, match: match}
 			defer cw.close()
 			next.ServeHTTP(cw, r)
 		})
 	}
 }
 
+func isJSONContentType(ct string) bool {
+	return strings.EqualFold(ct, "application/json") || strings.HasSuffix(strings.ToLower(ct), "+json")
+}
+
+func isCompressibleContentType(ct string) bool {
+	low := strings.ToLower(ct)
+	if low == "" || low == "text/event-stream" {
+		return false
+	}
+	if strings.HasPrefix(low, "text/") {
+		return true
+	}
+	switch low {
+	case "application/json", "application/javascript", "application/xml", "image/svg+xml":
+		return true
+	}
+	return strings.HasSuffix(low, "+json") || strings.HasSuffix(low, "+xml")
+}
+
 // compressWriter holds the status back until the first write shows whether the
 // body is worth compressing.
 type compressWriter struct {
 	http.ResponseWriter
+	match   func(string) bool
 	status  int
 	started bool
 	gzip    *gzip.Writer
@@ -54,7 +85,7 @@ func (w *compressWriter) start(first int) {
 	}
 	header := w.Header()
 	contentType, _, _ := strings.Cut(header.Get("Content-Type"), ";")
-	if strings.EqualFold(strings.TrimSpace(contentType), "application/json") {
+	if w.match(strings.TrimSpace(contentType)) {
 		header.Add("Vary", "Accept-Encoding")
 		if first >= compressMinBytes && header.Get("Content-Encoding") == "" && header.Get("Content-Range") == "" {
 			header.Set("Content-Encoding", "gzip")

@@ -18,9 +18,10 @@ import (
 type Config struct {
 	Window  time.Duration
 	Max     int
-	Message any                        // JSON body of the 429 response
-	Key     func(*http.Request) string // default: client IP
-	Now     func() time.Time           // for tests
+	Message any                                            // JSON body of the 429 response
+	OnLimit func(w http.ResponseWriter, r *http.Request, retryAfterSecs int) // optional custom 429 writer
+	Key     func(*http.Request) string                     // default: client IP
+	Now     func() time.Time                               // for tests
 }
 
 type entry struct {
@@ -104,6 +105,10 @@ func (l *Limiter) Middleware(next http.Handler) http.Handler {
 		h.Set("RateLimit-Reset", strconv.Itoa(resetSecs))
 		if hits > l.cfg.Max {
 			h.Set("Retry-After", strconv.Itoa(resetSecs))
+			if l.cfg.OnLimit != nil {
+				l.cfg.OnLimit(w, r, resetSecs)
+				return
+			}
 			h.Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusTooManyRequests)
 			_ = json.NewEncoder(w).Encode(l.cfg.Message)

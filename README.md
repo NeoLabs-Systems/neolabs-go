@@ -11,13 +11,23 @@ Shared Go foundation of the NeoLabs apps (NeoAgent, NeoRouter, NeoCloud, NeoReca
 | `sessionx` | sessions on a SQLite store: express-session compatible signed cookies, or bearer tokens |
 | `passhash` | bcrypt hashes, random tokens, SHA-256 token digests, constant-time compare |
 | `secheaders` | baseline security headers and an ordered CSP builder |
-| `httpx` | JSON helpers, middleware chain, CORS, origin guard, API case guard, panic recovery |
-| `ratelimit` | fixed-window limiter with `RateLimit-*` headers |
+| `apperr` | client-facing error type (HTTP status, message, stable code, optional details and `RetryAfter`) |
+| `publicerr` | middleware stripping technical failure detail from non-admin API responses (flat and nested error envelopes) |
+| `httpx` | JSON helpers, unified error envelope (`WriteError`), `RequestID`, `Drain`, `LogFailures`, `Compress`, `NewServer`, CORS, origin guard, API case guard, panic recovery |
+| `health` | standard `/health/live`, `/health/ready`, `/health`, `/ready`, and `/api/version` probe handlers |
+| `webclient` | shared Flutter web SPA (`/app/`) and static landing (`/`) handler with no-store bootstrap rules and head script injection |
+| `landing` | redirects signed-in `/` visitors to `/app/?from=landing` with `/?home=1` escape hatch |
+| `ratelimit` | fixed-window limiter with draft-6 `RateLimit-*` headers and customizable `OnLimit` error writer |
+| `lockout` | per-account throttling for sensitive confirmations (password, 2FA) |
+| `pwpolicy` | shared password strength and acceptance policy |
+| `totp`, `webauthnx`, `qrlogin`, `pairing`, `oauthlogin`, `oauthclient` | 2FA/TOTP, WebAuthn passkeys, QR sign-in, phone pairing, external OAuth2 login, and OAuth2 API client |
+| `servicemail` | SMTP & NeoRouter-mailbox transactional email sender with NeoLabs HTML templates |
 | `ssrf` | outbound HTTP client that only reaches public addresses |
-| `runtimecfg` | data directories (0700), private files (0600), `.env` loading |
-| `dbx` | SQLite (pure Go, FTS5), writer/reader pools, `user_version` migrations |
+| `runtimecfg` | data directories (0700), private files (0600), `.env` loading, `HardenProcess` (umask), locked `AcquirePIDFile`, `NewLogger` |
+| `dbx` | SQLite (pure Go, FTS5), writer/reader pools, `user_version` migrations, `MigrateWithSnapshot`, `BaselineSteps` |
 | `dbx/cryptdb` | the same database encrypted at rest (pure Go, Adiantum), encrypting a plaintext one on first open |
 | `filebox` | Versioned AES-256-GCM authenticated whole-file/stream sealing with magic headers |
+| `realtime`, `wsgate`, `wsclient` | Socket.IO v4 / Engine.IO v4 server and bounded WebSocket gateway/client |
 | `telemetry` | product statistics for NeoAnalytics: manifest-checked counters, snapshots, lifecycle steps and error classes, a resettable anonymous installation id, the browser script and client relay, API usage by feature group |
 | `telemetry/manifest` | the `neoanalytics.yaml` format and its checks, shared with the NeoAnalytics server |
 | `testkit` | test helpers that never touch a real data directory |
@@ -28,7 +38,7 @@ Shared Go foundation of the NeoLabs apps (NeoAgent, NeoRouter, NeoCloud, NeoReca
 | `cli/update` | find, verify and unpack the signed runtime, switch to it and roll back |
 | `cli/oauthcli` | command-line OAuth sign-in: PKCE browser flow with a loopback redirect, device-code polling |
 | `googleauth` | access tokens from Google Application Default Credentials files (service account JWT or authorized user), no SDK |
-| `llm/openaiimages` | OpenAI-compatible `/images/generations` client (OpenAI, xAI) returning base64 images |
+| `llm/...` | shared LLM provider contract, streaming, retries, Anthropic/OpenAI/Google/Ollama/Codex/OpenAI Images clients |
 
 Compatibility with the existing Node servers is tested with vectors generated from the Node implementations (sealed values, cookie signatures, bcrypt hashes, helmet and rate-limit captures).
 

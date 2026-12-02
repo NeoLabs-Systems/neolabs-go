@@ -148,18 +148,35 @@ func redactNested(value any, depth int) any {
 
 // RedactBody returns a decoded JSON response as a non-admin may see it. A 5xx
 // says nothing about its cause; any other response keeps its text unless that
-// text is technical. The input is not modified.
+// text is technical. Both flat `{"error": "..."}` and nested
+// `{"error": {"code", "message", "details", "requestId"}}` envelopes are
+// handled. The input is not modified.
 func RedactBody(body any, status int) any {
 	redacted := redactNested(body, 0)
 	obj, ok := redacted.(map[string]any)
-	if status < 500 || !ok {
+	if !ok {
+		return redacted
+	}
+	// Handle nested error envelope on 4xx too when error.message looks technical.
+	if errObj, isMap := obj["error"].(map[string]any); isMap {
+		if msg, ok := errObj["message"].(string); ok && LooksTechnical(msg) {
+			errObj["message"] = Generic
+		}
+	}
+	if status < 500 {
 		return redacted
 	}
 	for _, k := range serverFailureDetailKeys {
 		delete(obj, k)
 	}
-	if _, isString := obj["error"].(string); isString {
+	switch errVal := obj["error"].(type) {
+	case string:
 		obj["error"] = Generic
+	case map[string]any:
+		errVal["message"] = Generic
+		delete(errVal, "details")
+		delete(errVal, "detail")
+		delete(errVal, "stack")
 	}
 	return obj
 }
