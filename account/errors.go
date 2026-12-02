@@ -45,8 +45,16 @@ var (
 	ErrMailLimited      = &Error{http.StatusTooManyRequests, "RATE_LIMITED", "Too many emails for this account. Try again later."}
 	ErrSendFailed       = &Error{http.StatusServiceUnavailable, "EMAIL_SEND_FAILED", "The email could not be sent. Try again later."}
 	ErrNothingToConfirm = &Error{http.StatusConflict, "NOTHING_TO_CONFIRM", "There is no address waiting for confirmation."}
-	ErrSessionNotFound  = &Error{http.StatusNotFound, "NOT_FOUND", "Session not found."}
-	ErrCurrentSession   = &Error{http.StatusBadRequest, "CURRENT_SESSION", "Use sign out to end the current session."}
+	ErrSessionNotFound        = &Error{http.StatusNotFound, "NOT_FOUND", "Session not found."}
+	ErrCurrentSession         = &Error{http.StatusBadRequest, "CURRENT_SESSION", "Use sign out to end the current session."}
+	ErrResetSelf              = &Error{http.StatusBadRequest, "CANNOT_RESET_OWN_PASSWORD", "Change your own password from your account settings."}
+	ErrLoginLinkSelf          = &Error{http.StatusBadRequest, "CANNOT_CREATE_OWN_LOGIN_LINK", "You cannot create a login link for your own account."}
+	ErrAccountDisabled        = &Error{http.StatusForbidden, "ACCOUNT_DISABLED", "This account is disabled."}
+	ErrLoginLinkInvalid       = &Error{http.StatusBadRequest, "INVALID_LOGIN_LINK", "Login link is invalid or expired."}
+	ErrPasswordChangeRequired = &Error{http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED", "You must set a new password before continuing."}
+	ErrInvalidUsername        = &Error{http.StatusBadRequest, "INVALID_USERNAME", "Username must contain 3 to 64 characters."}
+	ErrUsernameTaken          = &Error{http.StatusConflict, "USERNAME_TAKEN", "This username is already in use."}
+	ErrWeakPassword           = &Error{http.StatusBadRequest, "WEAK_PASSWORD", "Password does not meet the minimum requirements."}
 )
 
 // errInternal answers failures that are not the client's to act on.
