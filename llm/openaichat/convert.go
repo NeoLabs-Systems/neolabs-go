@@ -121,6 +121,47 @@ func textField(v any) string {
 	return s
 }
 
+// contentText reads message content: a string, or a list of parts where
+// Mistral-style "thinking" parts hold reasoning and "text" parts the answer.
+func contentText(v any) (text, thinking string) {
+	parts, ok := v.([]any)
+	if !ok {
+		return textField(v), ""
+	}
+	for _, raw := range parts {
+		part, _ := raw.(map[string]any)
+		switch part["type"] {
+		case "text":
+			text += textField(part["text"])
+		case "thinking":
+			if inner, ok := part["thinking"].([]any); ok {
+				t, _ := contentText(inner)
+				thinking += t
+			} else {
+				thinking += textField(part["thinking"])
+			}
+		}
+	}
+	return text, thinking
+}
+
+// reasoningOf is the reasoning an API reported beside the text. Services
+// that send the same text under several names count once.
+func reasoningOf(reasoningContent, reasoning any, details []map[string]any) string {
+	if s := textField(reasoningContent); s != "" {
+		return s
+	}
+	if s := textField(reasoning); s != "" {
+		return s
+	}
+	var b strings.Builder
+	for _, d := range details {
+		b.WriteString(textField(d["text"]))
+		b.WriteString(textField(d["summary"]))
+	}
+	return b.String()
+}
+
 // usageFrom is normalizeUsage: OpenAI-style usage objects, with the fallbacks
 // other services use (input_tokens_details, camelCase).
 func usageFrom(u map[string]any) *llm.Usage {
@@ -191,26 +232,28 @@ func (p *Provider) normalizeResponse(resp map[string]any) (*llm.Result, error) {
 		}
 		calls = append(calls, llm.ToolCall{ID: textField(tc["id"]), Type: "function", Function: llm.FunctionCall{Name: textField(fn["name"]), Arguments: textField(fn["arguments"])}})
 	}
+	text, partThinking := contentText(msg["content"])
 	result := &llm.Result{
-		Content:      textField(msg["content"]),
+		Content:      text,
 		Model:        servedModel,
 		ToolCalls:    calls,
 		FinishReason: finish,
 		Usage:        usageFrom(usage),
 	}
+	var details []map[string]any
+	if list, ok := msg["reasoning_details"].([]any); ok {
+		for _, d := range list {
+			m, _ := d.(map[string]any)
+			details = append(details, m)
+		}
+	}
+	llm.SplitResult(result, partThinking+reasoningOf(msg["reasoning_content"], msg["reasoning"], details))
 	if p.plainChat {
 		// OpenAI chat reports no truncation and no reasoning state.
 		return result, nil
 	}
 	result.Truncated = finish == "length"
 	if len(rawCalls) > 0 {
-		var details []map[string]any
-		if list, ok := msg["reasoning_details"].([]any); ok {
-			for _, d := range list {
-				m, _ := d.(map[string]any)
-				details = append(details, m)
-			}
-		}
 		result.ReasoningState = reasoningState(textField(msg["reasoning_content"]), textField(msg["reasoning"]), details)
 	}
 	return result, nil

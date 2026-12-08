@@ -267,6 +267,9 @@ func (p *Provider) Chat(ctx context.Context, msgs []llm.Message, tools []llm.Too
 			}
 			switch ev.Type {
 			case llm.EventContent:
+				if ev.Reset {
+					content.Reset()
+				}
 				content.WriteString(ev.Content)
 			case llm.EventToolCalls, llm.EventDone:
 				final = ev
@@ -349,6 +352,8 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 		defer resp.Body.Close()
 
 		var content strings.Builder
+		var reply llm.ReplyStream
+		emit := func(ev llm.Event) bool { return yield(ev, nil) }
 		var finalResponse *transport.Obj
 		var streamed []any
 		stopped := false
@@ -369,10 +374,17 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 				if delta, ok := event.Get("delta"); ok {
 					if text, ok := delta.(string); ok {
 						content.WriteString(text)
-						if !yield(llm.Event{Type: llm.EventContent, Content: text}, nil) {
+						if !reply.Text(text, emit) {
 							stopped = true
 							return io.EOF
 						}
+					}
+				}
+			case "response.reasoning_summary_text.delta":
+				if text, ok := event.Get("delta"); ok {
+					if s, ok := text.(string); ok && !reply.Reasoning(s, emit) {
+						stopped = true
+						return io.EOF
 					}
 				}
 			case "response.output_item.done":
@@ -419,11 +431,21 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 		if finalContent == "" {
 			finalContent = content.String()
 		}
+		final := llm.Event{Type: llm.EventDone, FinishReason: "stop", Usage: responsesUsage(response)}
 		if len(calls) > 0 {
-			yield(llm.Event{Type: llm.EventToolCalls, Content: finalContent, ToolCalls: calls, ReasoningState: extractReasoningState(response), Usage: responsesUsage(response)}, nil)
+			final = llm.Event{Type: llm.EventToolCalls, ToolCalls: calls, ReasoningState: extractReasoningState(response), Usage: responsesUsage(response)}
+		}
+		if !reply.Finish(&final, emit) {
 			return
 		}
-		yield(llm.Event{Type: llm.EventDone, Content: finalContent, FinishReason: "stop", Usage: responsesUsage(response)}, nil)
+		// The completed response is the authority on the text; split it the same way.
+		thinking := final.Thinking
+		split := llm.SplitReply(finalContent)
+		final.Content, final.Thinking = split.Answer, thinking
+		if split.Thinking != "" && thinking == "" {
+			final.Thinking = split.Thinking
+		}
+		yield(final, nil)
 	}
 }
 

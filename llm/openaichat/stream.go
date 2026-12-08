@@ -114,6 +114,7 @@ func (p *Provider) readStream(ctx context.Context, body io.Reader, tools []llm.T
 		argGuards      []*llm.StreamGuard
 		argJSON        []*llm.JSONPrefixTracker
 		content        string
+		reply          llm.ReplyStream
 		reasoningText  string
 		reasoningPlain string
 		details        []map[string]any
@@ -150,12 +151,16 @@ func (p *Provider) readStream(ctx context.Context, body io.Reader, tools []llm.T
 		}
 		choice := c.Choices[0]
 		delta := choice.Delta
-		if text := textField(delta.Content); text != "" {
+		text, partThinking := contentText(delta.Content)
+		if !reply.Reasoning(partThinking+reasoningOf(delta.ReasoningContent, delta.Reasoning, delta.ReasoningDetails), emit) {
+			return errStopped
+		}
+		if text != "" {
 			content += text
 			if err := check(contentGuard.Feed(text), ""); err != nil {
 				return err
 			}
-			if !emit(llm.Event{Type: llm.EventContent, Content: text}) {
+			if !reply.Text(text, emit) {
 				return errStopped
 			}
 		}
@@ -234,7 +239,7 @@ func (p *Provider) readStream(ctx context.Context, body io.Reader, tools []llm.T
 		ev.Type = llm.EventToolCalls
 		ev.ReasoningState = reasoningState(reasoningText, reasoningPlain, details)
 	}
-	if !emit(ev) {
+	if !reply.Finish(&ev, emit) || !emit(ev) {
 		return errStopped
 	}
 	return nil

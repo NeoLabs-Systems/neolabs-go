@@ -299,6 +299,10 @@ func TestNodeScenarios(t *testing.T) {
 						runErr = err
 						break
 					}
+					if ev.Type == llm.EventThinking {
+						// Thinking events came after the Node version; reply_test covers them.
+						continue
+					}
 					events = append(events, *project(ev.Type, ev.Content, ev.ToolCalls, ev.FinishReason, ev.Truncated, ev.Usage, ev.Model, ev.ReasoningState))
 				}
 			}

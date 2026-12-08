@@ -466,6 +466,7 @@ func (p *Provider) postChat(ctx context.Context, body *transport.Obj) (*http.Res
 
 type chatMessage struct {
 	Content   string `json:"content"`
+	Thinking  string `json:"thinking"`
 	ToolCalls []struct {
 		Function struct {
 			Name      string          `json:"name"`
@@ -535,6 +536,7 @@ func (p *Provider) Chat(ctx context.Context, msgs []llm.Message, tools []llm.Too
 		calls = append(calls, llm.ToolCall{ID: callID(seed, i), Type: "function", Function: llm.FunctionCall{Name: tc.Function.Name, Arguments: callArguments(tc.Function.Arguments)}})
 	}
 	result := &llm.Result{Content: data.Message.Content, ToolCalls: calls, FinishReason: "stop", Model: data.Model}
+	llm.SplitResult(result, data.Message.Thinking)
 	if result.Model == "" {
 		result.Model = model
 	}
@@ -620,7 +622,7 @@ func (p *Provider) streamOnce(ctx context.Context, body *transport.Obj, emit fun
 	}
 	defer resp.Body.Close()
 	var (
-		content   strings.Builder
+		reply     llm.ReplyStream
 		calls     []llm.ToolCall
 		seed      = time.Now().UnixMilli()
 		next      int
@@ -643,11 +645,8 @@ func (p *Provider) streamOnce(ctx context.Context, body *transport.Obj, emit fun
 		if msg := data.errorText(); msg != "" {
 			return ollamaError(msg, 0)
 		}
-		if data.Message.Content != "" {
-			content.WriteString(data.Message.Content)
-			if !emit(llm.Event{Type: llm.EventContent, Content: data.Message.Content}) {
-				return errConsumerStopped
-			}
+		if !reply.Reasoning(data.Message.Thinking, emit) || !reply.Text(data.Message.Content, emit) {
+			return errConsumerStopped
 		}
 		for _, tc := range data.Message.ToolCalls {
 			name := strings.TrimSpace(tc.Function.Name)
@@ -688,7 +687,7 @@ func (p *Provider) streamOnce(ctx context.Context, body *transport.Obj, emit fun
 	if !done {
 		return &llm.Error{Provider: "ollama", Code: "OLLAMA_STREAM_INCOMPLETE", Message: "Ollama stream ended before sending a completion marker."}
 	}
-	ev := llm.Event{Type: llm.EventDone, Content: content.String(), ToolCalls: calls, FinishReason: "stop"}
+	ev := llm.Event{Type: llm.EventDone, ToolCalls: calls, FinishReason: "stop"}
 	if len(calls) > 0 {
 		ev.FinishReason = "tool_calls"
 	}
@@ -702,7 +701,7 @@ func (p *Provider) streamOnce(ctx context.Context, body *transport.Obj, emit fun
 		}
 		ev.Usage = u
 	}
-	if !emit(ev) {
+	if !reply.Finish(&ev, emit) || !emit(ev) {
 		return errConsumerStopped
 	}
 	return nil

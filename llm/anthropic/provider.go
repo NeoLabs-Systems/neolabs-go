@@ -156,7 +156,7 @@ func (p *Provider) chat(ctx context.Context, msgs []llm.Message, tools []llm.Too
 		doc = transport.NewObj()
 	}
 	blocks := doc.List("content")
-	var content strings.Builder
+	var content, thinking strings.Builder
 	var calls []llm.ToolCall
 	for _, b := range blocks {
 		block, _ := b.(*transport.Obj)
@@ -166,6 +166,8 @@ func (p *Provider) chat(ctx context.Context, msgs []llm.Message, tools []llm.Too
 		switch block.String("type") {
 		case "text":
 			content.WriteString(block.String("text"))
+		case "thinking":
+			thinking.WriteString(block.String("thinking"))
 		case "tool_use":
 			input, _ := block.Get("input")
 			args, _ := transport.Marshal(input)
@@ -183,14 +185,16 @@ func (p *Provider) chat(ctx context.Context, msgs []llm.Message, tools []llm.Too
 	if doc.String("stop_reason") == "tool_use" {
 		finish = "tool_calls"
 	}
-	return &llm.Result{
+	result := &llm.Result{
 		Content: content.String(), ToolCalls: calls, FinishReason: finish, Model: doc.String("model"),
 		ReasoningState: map[string]any{ProviderContentBlocksKey: normalizeContentBlocks(blocks)},
 		Usage: &llm.Usage{
 			InputTokens: in, OutputTokens: num(usage["output_tokens"]),
 			CachedReadTokens: num(usage["cache_read_input_tokens"]), CacheWriteTokens: num(usage["cache_creation_input_tokens"]),
 		},
-	}, nil
+	}
+	llm.SplitResult(result, thinking.String())
+	return result, nil
 }
 
 type streamBlock struct {
@@ -222,13 +226,14 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 		defer resp.Body.Close()
 
 		var (
-			content  strings.Builder
+			reply    llm.ReplyStream
 			calls    []llm.ToolCall
 			blocks   = map[int]*streamBlock{}
 			usage    *llm.Usage
 			stopped  bool
 			consumer = true
 		)
+		emit := func(ev llm.Event) bool { return yield(ev, nil) }
 		err = transport.ReadSSE(resp.Body, func(ev transport.SSEEvent) error {
 			if ev.Event == "ping" || ev.Data == "" {
 				return nil
@@ -264,17 +269,20 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 				block := blocks[e.Index]
 				switch e.Delta.Type {
 				case "text_delta":
-					content.WriteString(e.Delta.Text)
 					if block != nil && block.typ == "text" {
 						block.text += e.Delta.Text
 					}
-					if !yield(llm.Event{Type: llm.EventContent, Content: e.Delta.Text}, nil) {
+					if !reply.Text(e.Delta.Text, emit) {
 						consumer = false
 						return io.EOF
 					}
 				case "thinking_delta":
 					if block != nil && block.typ == "thinking" {
 						block.thinking += e.Delta.Thinking
+					}
+					if !reply.Reasoning(e.Delta.Thinking, emit) {
+						consumer = false
+						return io.EOF
 					}
 				case "signature_delta":
 					if block != nil && block.typ == "thinking" {
@@ -302,10 +310,11 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 				if len(calls) > 0 {
 					finish = "tool_calls"
 				}
-				consumer = yield(llm.Event{
-					Type: llm.EventDone, Content: content.String(), ToolCalls: calls, FinishReason: finish, Usage: usage,
+				final := llm.Event{
+					Type: llm.EventDone, ToolCalls: calls, FinishReason: finish, Usage: usage,
 					ReasoningState: map[string]any{ProviderContentBlocksKey: finalBlocks(blocks)},
-				}, nil)
+				}
+				consumer = reply.Finish(&final, emit) && emit(final)
 				return io.EOF
 			}
 			return nil

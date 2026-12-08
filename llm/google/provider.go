@@ -130,15 +130,17 @@ func generateID() string {
 
 // collected is what the parts of one response contribute.
 type collected struct {
+	thinking   string
 	content    string
 	calls      []llm.ToolCall
 	signatures map[string]any
 }
 
-// collect adds the parts of a response: text (thoughts excluded) and function
-// calls. seen drops a call the stream repeats.
-func (c *collected) collect(doc *transport.Obj, seen map[string]bool) string {
-	var content strings.Builder
+// collect adds the parts of a response: text, thoughts and function calls,
+// and returns the new text and thought text. seen drops a call the stream
+// repeats.
+func (c *collected) collect(doc *transport.Obj, seen map[string]bool) (string, string) {
+	var content, thought strings.Builder
 	for _, cand := range doc.List("candidates") {
 		candidate, _ := cand.(*transport.Obj)
 		if candidate == nil || candidate.Object("content") == nil {
@@ -150,7 +152,9 @@ func (c *collected) collect(doc *transport.Obj, seen map[string]bool) string {
 				continue
 			}
 			if text := part.String("text"); text != "" {
-				if thought, _ := part.Get("thought"); thought != true {
+				if isThought, _ := part.Get("thought"); isThought == true {
+					thought.WriteString(text)
+				} else {
 					content.WriteString(text)
 				}
 			}
@@ -189,7 +193,8 @@ func (c *collected) collect(doc *transport.Obj, seen map[string]bool) string {
 	}
 	text := content.String()
 	c.content += text
-	return text
+	c.thinking += thought.String()
+	return text, thought.String()
 }
 
 func (c *collected) reasoningState() map[string]any {
@@ -248,10 +253,12 @@ func (p *Provider) Chat(ctx context.Context, msgs []llm.Message, tools []llm.Too
 	}
 	var c collected
 	c.collect(doc, nil)
-	return &llm.Result{
+	result := &llm.Result{
 		Content: c.content, ToolCalls: c.calls, FinishReason: finishReason(c.calls),
 		Usage: usageFrom(doc.Object("usageMetadata")), Model: model, ReasoningState: c.reasoningState(),
-	}, nil
+	}
+	llm.SplitResult(result, c.thinking)
+	return result, nil
 }
 
 // Stream yields text deltas and a final done event.
@@ -269,6 +276,8 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 		}
 		defer resp.Body.Close()
 		var c collected
+		var reply llm.ReplyStream
+		emit := func(ev llm.Event) bool { return yield(ev, nil) }
 		seen := map[string]bool{}
 		var usage *transport.Obj
 		stopped := false
@@ -280,11 +289,10 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 			if err != nil {
 				return err
 			}
-			if text := c.collect(doc, seen); text != "" {
-				if !yield(llm.Event{Type: llm.EventContent, Content: text}, nil) {
-					stopped = true
-					return io.EOF
-				}
+			text, thought := c.collect(doc, seen)
+			if !reply.Reasoning(thought, emit) || !reply.Text(text, emit) {
+				stopped = true
+				return io.EOF
 			}
 			if u := doc.Object("usageMetadata"); u != nil {
 				usage = u
@@ -304,10 +312,13 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 			}
 			return
 		}
-		yield(llm.Event{
-			Type: llm.EventDone, Content: c.content, ToolCalls: c.calls, FinishReason: finishReason(c.calls),
+		final := llm.Event{
+			Type: llm.EventDone, ToolCalls: c.calls, FinishReason: finishReason(c.calls),
 			Usage: usageFrom(usage), Model: model, ReasoningState: c.reasoningState(),
-		}, nil)
+		}
+		if reply.Finish(&final, emit) {
+			yield(final, nil)
+		}
 	}
 }
 

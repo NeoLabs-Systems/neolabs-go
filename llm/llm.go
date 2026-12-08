@@ -85,20 +85,30 @@ type Result struct {
 	Truncated      bool
 	Usage          *Usage
 	ReasoningState map[string]any
+	// Thinking is the model's reasoning as text, from the API's reasoning
+	// fields or split out of the reply (see SplitReply). Content never
+	// contains it.
+	Thinking string
 }
 
 // Event kinds of a stream.
 const (
+	EventThinking  = "thinking"   // a reasoning delta: show it as thinking, never as the answer
 	EventContent   = "content"    // a text delta
 	EventToolCalls = "tool_calls" // final event: the model wants tools run
 	EventDone      = "done"       // final event: the answer is complete
 )
 
-// Event is one step of a streamed answer. Content events carry a delta in
-// Content; the final event (tool_calls or done) carries the whole answer.
+// Event is one step of a streamed answer. Content and thinking events carry a
+// delta in Content; the final event (tool_calls or done) carries the whole
+// answer in Content and the whole reasoning in Thinking.
 type Event struct {
-	Type           string
-	Content        string
+	Type    string
+	Content string
+	// Reset on a content event: the answer streamed so far was reasoning
+	// after all; drop it before adding Content.
+	Reset          bool
+	Thinking       string
 	ToolCalls      []ToolCall
 	FinishReason   string
 	Truncated      bool
