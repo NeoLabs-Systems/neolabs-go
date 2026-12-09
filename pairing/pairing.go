@@ -33,6 +33,17 @@ type Store struct {
 	DB *dbx.DB
 	// Scheme is the app's URL scheme, e.g. "neoagent" for neoagent://pair?...
 	Scheme string
+	// Purpose keeps one kind of code from working as another when stores
+	// share the table: a code only redeems in a store with the same Purpose.
+	// Empty is the phone sign-in code.
+	Purpose string
+}
+
+func (s *Store) digest(code string) string {
+	if s.Purpose != "" {
+		code = s.Purpose + ":" + code
+	}
+	return passhash.DigestToken(code)
 }
 
 // Started is what the signed-in screen shows.
@@ -72,7 +83,7 @@ func (s *Store) Start(ctx context.Context, userID int64, serverURL string) (*Sta
 	var expires string
 	err := s.DB.W.QueryRowContext(ctx, `INSERT INTO user_device_pairings (user_id, code_hash, expires_at)
 		VALUES (?, ?, datetime('now', ?)) RETURNING expires_at`,
-		userID, passhash.DigestToken(code), fmt.Sprintf("+%d seconds", lifetimeSeconds)).Scan(&expires)
+		userID, s.digest(code), fmt.Sprintf("+%d seconds", lifetimeSeconds)).Scan(&expires)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +126,7 @@ func (s *Store) Status(ctx context.Context, userID int64, code string) (*Status,
 	var status, expiresAt string
 	var label sql.NullString
 	err := s.DB.W.QueryRowContext(ctx, `SELECT status, expires_at, device_label FROM user_device_pairings WHERE code_hash = ? AND user_id = ?`,
-		passhash.DigestToken(code), userID).Scan(&status, &expiresAt, &label)
+		s.digest(code), userID).Scan(&status, &expiresAt, &label)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, apperr.New(404, "Pairing code not found", "NOT_FOUND")
 	}
@@ -154,7 +165,7 @@ func (s *Store) Redeem(ctx context.Context, code, deviceLabel string) (userID in
 	var id int64
 	var status, expiresAt string
 	err = tx.QueryRowContext(ctx, `SELECT id, user_id, status, expires_at FROM user_device_pairings WHERE code_hash = ?`,
-		passhash.DigestToken(code)).Scan(&id, &userID, &status, &expiresAt)
+		s.digest(code)).Scan(&id, &userID, &status, &expiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, gone
 	}

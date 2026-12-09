@@ -136,3 +136,26 @@ func TestUsedWithoutLabelShowsNullDevice(t *testing.T) {
 		t.Fatalf("%s", raw)
 	}
 }
+
+func TestPurposeKeepsCodesApart(t *testing.T) {
+	phone := newStore(t)
+	computer := &Store{DB: phone.DB, Scheme: "neoagent", Purpose: "computer"}
+	ctx := context.Background()
+	st, err := computer.Start(ctx, 1, "https://agent.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := phone.Redeem(ctx, st.Code, "phone"); err == nil {
+		t.Fatal("a computer code must not sign a phone in")
+	}
+	if _, err := phone.Status(ctx, 1, st.Code); err == nil {
+		t.Fatal("a phone store must not see a computer code")
+	}
+	if uid, err := computer.Redeem(ctx, st.Code, "box"); err != nil || uid != 1 {
+		t.Fatalf("computer redeem: %d %v", uid, err)
+	}
+	other, _ := phone.Start(ctx, 1, "https://agent.example.com")
+	if _, err := computer.Redeem(ctx, other.Code, "box"); err == nil {
+		t.Fatal("a phone code must not add a computer")
+	}
+}
