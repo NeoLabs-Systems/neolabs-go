@@ -30,6 +30,8 @@ Shared Go foundation of the NeoLabs apps (NeoAgent, NeoRouter, NeoCloud, NeoReca
 | `realtime`, `wsgate`, `wsclient` | Socket.IO v4 / Engine.IO v4 server and bounded WebSocket gateway/client |
 | `telemetry` | product statistics for NeoAnalytics: manifest-checked counters, snapshots, lifecycle steps and error classes, a resettable anonymous installation id, the browser script and client relay, API usage by feature group |
 | `telemetry/manifest` | the `neoanalytics.yaml` format and its checks, shared with the NeoAnalytics server |
+| `agent` | in-product assistant loop: tools grouped in topics, write calls held for the user's approval, typed chat UI elements |
+| `agent/host` | the assistant's HTTP side: one conversation per person, background runs, long-poll events, approvals, one-time secrets, a pluggable store and label catalogs (the server half of neolabs_flutter's `NeoAgentSession`) |
 | `testkit` | test helpers that never touch a real data directory |
 | `cli` | app CLI building blocks: `--json` setup event stream, terminal output and prompts, port probes, command list |
 | `cli/envfile` | `.env` read/edit with atomic private (0600) writes |
