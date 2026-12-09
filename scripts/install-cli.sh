@@ -47,13 +47,33 @@ case " ${APP_TARGETS} " in
 esac
 command -v curl &>/dev/null || { err "curl is required."; exit 1; }
 
+# Any start of "stable" or "beta" names it; anything else is asked again
+# rather than quietly taken for stable.
+channel_named() {
+  local typed
+  typed="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+  [[ -z "$typed" ]] && { echo stable; return; }
+  [[ "stable" == "$typed"* ]] && { echo stable; return; }
+  [[ "beta" == "$typed"* ]] && { echo beta; return; }
+  return 1
+}
 CHANNEL="$(env_value RELEASE_CHANNEL)"
-if [[ -z "$CHANNEL" && -r /dev/tty && -t 1 ]]; then
-  echo -ne "  ${CYN}?${RESET}  Release channel (stable/beta) ${DIM}[stable]${RESET} "
-  read -r CHANNEL </dev/tty || true
+if [[ -n "$CHANNEL" ]]; then
+  if ! CHANNEL="$(channel_named "$CHANNEL")"; then
+    err "${APP_ENV}_RELEASE_CHANNEL must be stable or beta."
+    exit 1
+  fi
+elif [[ -r /dev/tty && -t 1 ]]; then
+  while :; do
+    echo -ne "  ${CYN}?${RESET}  Release channel (stable/beta) ${DIM}[stable]${RESET} "
+    typed=""
+    read -r typed </dev/tty || true
+    CHANNEL="$(channel_named "$typed")" && break
+    err "Type stable or beta."
+  done
+else
+  CHANNEL="stable"
 fi
-CHANNEL="$(echo "${CHANNEL:-stable}" | tr '[:upper:]' '[:lower:]')"
-[[ "$CHANNEL" == "beta" ]] || CHANNEL="stable"
 ok "Channel: ${CHANNEL}"
 
 RUNTIME_DIR="$(env_value HOME)"
