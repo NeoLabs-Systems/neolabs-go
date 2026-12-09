@@ -81,6 +81,34 @@ func reject(w http.ResponseWriter, status int) {
 // gateways: shutdown (503), attempt limit (429), origin (403), session (401).
 // It returns the signed-in account. On failure it has already responded.
 func (g *Gate) Admit(w http.ResponseWriter, r *http.Request) (userID int64, ok bool) {
+	return g.admit(w, r, func() (int64, int) {
+		sess := sessionx.FromContext(r.Context())
+		if sess == nil {
+			return 0, http.StatusInternalServerError
+		}
+		if id, signedIn := sess.Int64(g.opts.SessionKey); signedIn && id != 0 {
+			return id, 0
+		}
+		return 0, http.StatusUnauthorized
+	})
+}
+
+// AdmitWith is Admit with the session check replaced by account, for native
+// clients that prove who they are some other way, such as a device token. The
+// shutdown, attempt-limit and origin checks still run first; account answers
+// the account it admits, and false (or a zero id) is refused with 401.
+func (g *Gate) AdmitWith(w http.ResponseWriter, r *http.Request, account func() (int64, bool)) (userID int64, ok bool) {
+	return g.admit(w, r, func() (int64, int) {
+		if id, known := account(); known && id != 0 {
+			return id, 0
+		}
+		return 0, http.StatusUnauthorized
+	})
+}
+
+// admit runs the shared checks, then account, which answers the account or the
+// status to refuse with.
+func (g *Gate) admit(w http.ResponseWriter, r *http.Request, account func() (int64, int)) (int64, bool) {
 	g.mu.Lock()
 	closing := g.closing
 	g.mu.Unlock()
@@ -96,14 +124,9 @@ func (g *Gate) Admit(w http.ResponseWriter, r *http.Request) (userID int64, ok b
 		reject(w, http.StatusForbidden)
 		return 0, false
 	}
-	sess := sessionx.FromContext(r.Context())
-	if sess == nil {
-		reject(w, http.StatusInternalServerError)
-		return 0, false
-	}
-	id, signedIn := sess.Int64(g.opts.SessionKey)
-	if !signedIn || id == 0 {
-		reject(w, http.StatusUnauthorized)
+	id, status := account()
+	if status != 0 {
+		reject(w, status)
 		return 0, false
 	}
 	return id, true

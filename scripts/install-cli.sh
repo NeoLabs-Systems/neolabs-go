@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The NeoLabs bootstrap installer: downloads an app's CLI binary for this
-# computer from its newest GitHub release and runs `<command> install`. Each
+# computer from its newest GitHub release and runs `<command> install`, or
+# `<command> <arguments>` when it is given arguments. Each
 # app's install.sh sets these and runs this script:
 #
 #   APP_NAME     product name, e.g. NeoRecall
@@ -123,5 +124,10 @@ echo
 RESOLVED="$(command -v "$APP_CMD" 2>/dev/null || true)"
 if [[ -n "$RESOLVED" && "$RESOLVED" != "$BIN_DIR/$APP_CMD" ]]; then
   info "An older ${APP_CMD} at ${RESOLVED} comes first on PATH; remove it to use the new one."
+fi
+# Arguments name a different first command, such as `connect <server> <code>`
+# on a machine that only joins another one's server.
+if (($#)); then
+  exec "$BIN_DIR/$APP_CMD" "$@"
 fi
 exec "$BIN_DIR/$APP_CMD" install --channel "$CHANNEL"

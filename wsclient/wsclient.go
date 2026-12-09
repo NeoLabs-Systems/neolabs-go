@@ -45,13 +45,26 @@ func Dial(ctx context.Context, url string, o Options) (*Conn, error) {
 	c, resp, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: o.Header, HTTPClient: o.HTTPClient})
 	if err != nil {
 		if resp != nil {
-			return nil, fmt.Errorf("websocket handshake failed (%d): %w", resp.StatusCode, err)
+			return nil, &HandshakeError{Status: resp.StatusCode, Err: err}
 		}
 		return nil, err
 	}
 	c.SetReadLimit(limitOrDefault(o.ReadLimit))
 	return &Conn{c: c}, nil
 }
+
+// HandshakeError is a dial the server answered with an HTTP status instead of
+// upgrading, such as 401 for a credential it no longer accepts.
+type HandshakeError struct {
+	Status int
+	Err    error
+}
+
+func (e *HandshakeError) Error() string {
+	return fmt.Sprintf("websocket handshake failed (%d): %v", e.Status, e.Err)
+}
+
+func (e *HandshakeError) Unwrap() error { return e.Err }
 
 // AcceptOptions tune Accept.
 type AcceptOptions struct {

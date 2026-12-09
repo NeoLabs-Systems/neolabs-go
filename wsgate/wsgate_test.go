@@ -254,3 +254,38 @@ func TestSendAfterCloseFails(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestAdmitWithTakesTheAccountFromTheCaller(t *testing.T) {
+	gate := New(Options{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userID, ok := gate.AdmitWith(w, r, func() (int64, bool) {
+			return 9, r.Header.Get("Authorization") == "Bearer good"
+		})
+		if !ok {
+			return
+		}
+		c, err := gate.Accept(w, r)
+		if err != nil {
+			return
+		}
+		defer c.Terminate()
+		_ = c.SendJSON(map[string]any{"hello": userID})
+	}))
+	defer srv.Close()
+	url := "ws" + strings.TrimPrefix(srv.URL, "http")
+	dial := func(token string) (*websocket.Conn, *http.Response, error) {
+		return websocket.Dial(context.Background(), url, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
+	}
+	if _, res, err := dial("bad"); err == nil || status(res) != http.StatusUnauthorized {
+		t.Fatalf("bad token: %v %d", err, status(res))
+	}
+	ws, _, err := dial("good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	_, hello, err := ws.Read(context.Background())
+	if err != nil || string(hello) != `{"hello":9}` {
+		t.Fatalf("%q %v", hello, err)
+	}
+}
