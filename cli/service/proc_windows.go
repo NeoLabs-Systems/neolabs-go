@@ -10,7 +10,12 @@ import (
 )
 
 func detachedAttrs() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS, HideWindow: true}
+	// A detached Windows process has no console. Console children (cmd.exe,
+	// PowerShell, Git Bash) then allocate a new visible console for each
+	// command. CREATE_NO_WINDOW gives the service a hidden console instead, so
+	// children inherit it and stay windowless. It is ignored when combined
+	// with DETACHED_PROCESS, so the two flags must not be used together.
+	return &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW, HideWindow: true}
 }
 
 func processAlive(pid int) bool {
