@@ -186,6 +186,8 @@ func usageFrom(u map[string]any) *llm.Usage {
 		ReasoningTokens:  pick(nested("completion_tokens_details", "reasoning_tokens"), nested("output_tokens_details", "reasoning_tokens"), u["reasoningTokens"]),
 		CachedReadTokens: pick(nested("prompt_tokens_details", "cached_tokens"), nested("input_tokens_details", "cached_tokens"), u["cachedReadTokens"]),
 		CacheWriteTokens: pick(nested("prompt_tokens_details", "cache_write_tokens"), nested("input_tokens_details", "cache_write_tokens"), u["cacheWriteTokens"]),
+		// Compatible servers that do not cache leave the cached count out.
+		CacheReported: nested("prompt_tokens_details", "cached_tokens") != nil || nested("input_tokens_details", "cached_tokens") != nil || u["cachedReadTokens"] != nil,
 	}
 }
 

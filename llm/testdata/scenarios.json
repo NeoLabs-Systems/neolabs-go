@@ -2536,7 +2536,7 @@
    "truncated": false,
    "usage": {
     "input": 50,
-    "output": 12,
+    "output": 16,
     "reasoning": 4,
     "cachedRead": 20,
     "cacheWrite": 0
@@ -2645,7 +2645,7 @@
     "truncated": false,
     "usage": {
      "input": 50,
-     "output": 12,
+     "output": 16,
      "reasoning": 4,
      "cachedRead": 20,
      "cacheWrite": 0
@@ -2711,7 +2711,7 @@
    "truncated": false,
    "usage": {
     "input": 50,
-    "output": 12,
+    "output": 16,
     "reasoning": 4,
     "cachedRead": 20,
     "cacheWrite": 0

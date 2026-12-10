@@ -333,9 +333,11 @@ func responsesUsage(resp *transport.Obj) *llm.Usage {
 		f, _ := v.(float64)
 		return int(f)
 	}
+	details := u.Object("input_tokens_details")
 	return &llm.Usage{
 		InputTokens: n(u, "input_tokens"), OutputTokens: n(u, "output_tokens"),
 		ReasoningTokens:  n(u.Object("output_tokens_details"), "reasoning_tokens"),
-		CachedReadTokens: n(u.Object("input_tokens_details"), "cached_tokens"),
+		CachedReadTokens: n(details, "cached_tokens"),
+		CacheReported:    details != nil && details.Has("cached_tokens"),
 	}
 }

@@ -63,13 +63,20 @@ type Options struct {
 	Extra map[string]any
 }
 
-// Usage counts tokens as the provider reported them.
+// Usage counts tokens as the provider reported them, in one meaning across
+// providers: InputTokens is the whole prompt (cached part included) and
+// OutputTokens everything generated (reasoning included; ReasoningTokens is
+// that part of it).
 type Usage struct {
 	InputTokens      int `json:"inputTokens"`
 	OutputTokens     int `json:"outputTokens"`
 	ReasoningTokens  int `json:"reasoningTokens"`
 	CachedReadTokens int `json:"cachedReadTokens"`
 	CacheWriteTokens int `json:"cacheWriteTokens"`
+	// CacheReported: the answer carried prompt-cache accounting, so a zero
+	// CachedReadTokens is a miss rather than unknown. InputTokens always
+	// includes the cached tokens.
+	CacheReported bool `json:"cacheReported,omitempty"`
 }
 
 // Result is a complete (non-streamed) answer.

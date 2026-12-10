@@ -191,6 +191,7 @@ func (p *Provider) chat(ctx context.Context, msgs []llm.Message, tools []llm.Too
 		Usage: &llm.Usage{
 			InputTokens: in, OutputTokens: num(usage["output_tokens"]),
 			CachedReadTokens: num(usage["cache_read_input_tokens"]), CacheWriteTokens: num(usage["cache_creation_input_tokens"]),
+			CacheReported: reportsCache(usage),
 		},
 	}
 	llm.SplitResult(result, thinking.String())
@@ -250,7 +251,8 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 				if e.Message.Usage != nil {
 					u := e.Message.Usage
 					usage = &llm.Usage{InputTokens: promptTokens(u), OutputTokens: num(u["output_tokens"]),
-						CachedReadTokens: num(u["cache_read_input_tokens"]), CacheWriteTokens: num(u["cache_creation_input_tokens"])}
+						CachedReadTokens: num(u["cache_read_input_tokens"]), CacheWriteTokens: num(u["cache_creation_input_tokens"]),
+						CacheReported: reportsCache(u)}
 				}
 			case "content_block_start":
 				b := e.ContentBlock
@@ -298,11 +300,11 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 				}
 			case "message_delta":
 				if e.Usage != nil {
-					var in, cacheRead, cacheWrite int
+					next := llm.Usage{OutputTokens: num(e.Usage["output_tokens"])}
 					if usage != nil {
-						in, cacheRead, cacheWrite = usage.InputTokens, usage.CachedReadTokens, usage.CacheWriteTokens
+						next.InputTokens, next.CachedReadTokens, next.CacheWriteTokens, next.CacheReported = usage.InputTokens, usage.CachedReadTokens, usage.CacheWriteTokens, usage.CacheReported
 					}
-					usage = &llm.Usage{InputTokens: in, OutputTokens: num(e.Usage["output_tokens"]), CachedReadTokens: cacheRead, CacheWriteTokens: cacheWrite}
+					usage = &next
 				}
 			case "message_stop":
 				stopped = true

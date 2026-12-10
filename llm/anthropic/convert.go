@@ -297,6 +297,13 @@ func promptTokens(u map[string]any) int {
 	return num(u["input_tokens"]) + num(u["cache_read_input_tokens"]) + num(u["cache_creation_input_tokens"])
 }
 
+// reportsCache: the usage block says how much of the prompt came from the cache.
+func reportsCache(u map[string]any) bool {
+	_, read := u["cache_read_input_tokens"]
+	_, write := u["cache_creation_input_tokens"]
+	return read || write
+}
+
 func num(v any) int {
 	switch t := v.(type) {
 	case float64:

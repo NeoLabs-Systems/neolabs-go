@@ -220,7 +220,11 @@ func usageFrom(u *transport.Obj) *llm.Usage {
 		f, _ := v.(float64)
 		return int(f)
 	}
-	return &llm.Usage{InputTokens: n("promptTokenCount"), OutputTokens: n("candidatesTokenCount"), ReasoningTokens: n("thoughtsTokenCount"), CachedReadTokens: n("cachedContentTokenCount")}
+	// Gemini caches implicitly and leaves zero counts out, so a usage report
+	// without cachedContentTokenCount is a miss.
+	_, reported := u.Get("promptTokenCount")
+	// Gemini counts thinking apart from the candidates; both are generated.
+	return &llm.Usage{InputTokens: n("promptTokenCount"), OutputTokens: n("candidatesTokenCount") + n("thoughtsTokenCount"), ReasoningTokens: n("thoughtsTokenCount"), CachedReadTokens: n("cachedContentTokenCount"), CacheReported: reported}
 }
 
 func parseDoc(raw []byte) (*transport.Obj, error) {
