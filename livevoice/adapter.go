@@ -29,6 +29,10 @@ type Handlers struct {
 	OnOutputTranscript func(text string)
 	// OnInterrupted: the owner talked over the model.
 	OnInterrupted func()
+	// OnThinking reports the provider working out an answer it has not begun
+	// to speak (a speech pipeline transcribing and asking its model), and false
+	// when it stopped without saying anything. Live models never call it.
+	OnThinking func(thinking bool)
 	// OnTurnComplete ends a model turn. Extended-thinking models end turns they
 	// are still working on, which they report with idle false.
 	OnTurnComplete func(idle bool)

@@ -421,3 +421,30 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestThinkingStateUntilSpeechOrSilence(t *testing.T) {
+	r := newRig(t)
+	_ = r.session.Connect(context.Background())
+	h := r.current().handlers
+	h.OnThinking(true)
+	if got := r.sink.count("state:thinking"); got != 1 {
+		t.Fatalf("thinking states = %d", got)
+	}
+	h.OnAudio(make([]byte, 4800))
+	h.OnThinking(true) // speech still playing keeps the line speaking
+	if got := r.sink.count("state:thinking"); got != 1 {
+		t.Fatalf("thinking cut into speech: %d thinking states", got)
+	}
+	r.clock.Advance(speakingIdle)
+	h.OnThinking(true)
+	h.OnTurnComplete(true) // an answer without speech
+	if got := r.sink.count("state:thinking"); got != 2 {
+		t.Fatalf("thinking states = %d", got)
+	}
+	before := r.sink.count("state:listening")
+	h.OnThinking(true)
+	h.OnThinking(false)
+	if got := r.sink.count("state:listening"); got != before+1 {
+		t.Fatalf("listening states %d, want %d", got, before+1)
+	}
+}

@@ -626,8 +626,10 @@ func (s *Session) handlersFor(isCurrent func() bool) Handlers {
 				s.floor.OwnerInterrupted()
 			})
 		},
+		OnThinking: func(thinking bool) { guard(func() { s.handleThinking(thinking) }) },
 		OnTurnComplete: func(idle bool) {
 			guard(func() {
+				s.endThinking()
 				s.flushAssistantTurn()
 				s.floor.TurnEnded()
 				if idle {
@@ -825,6 +827,26 @@ func (s *Session) handleAudio(pcm []byte) {
 		s.scheduleHangUp()
 	}
 	s.setState("speaking")
+}
+
+// handleThinking shows the owner the answer is on its way. Speech still
+// playing keeps the line speaking.
+func (s *Session) handleThinking(thinking bool) {
+	if !thinking {
+		s.endThinking()
+		return
+	}
+	if s.state != "speaking" {
+		s.noteActivity()
+		s.setState("thinking")
+	}
+}
+
+// endThinking: an answer that ends without speech leaves the line listening.
+func (s *Session) endThinking() {
+	if s.state == "thinking" {
+		s.setState("listening")
+	}
 }
 
 func (s *Session) handleInputTranscript(text string) {
