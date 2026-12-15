@@ -15,8 +15,9 @@ func CompressJSON() Middleware {
 }
 
 // Compress gzips compressible responses (JSON, text, HTML, CSS, JavaScript,
-// SVG, XML) of at least 1 KiB for clients that accept gzip, skipping SSE
-// streams, WebSocket upgrades, already-encoded bodies, and byte ranges.
+// WebAssembly, SVG, XML) of at least 1 KiB for clients that accept gzip,
+// skipping SSE streams, WebSocket upgrades, already-encoded bodies, and byte
+// ranges.
 func Compress() Middleware {
 	return compressWith(isCompressibleContentType)
 }
@@ -49,7 +50,7 @@ func isCompressibleContentType(ct string) bool {
 		return true
 	}
 	switch low {
-	case "application/json", "application/javascript", "application/xml", "image/svg+xml":
+	case "application/json", "application/javascript", "application/wasm", "application/xml", "image/svg+xml":
 		return true
 	}
 	return strings.HasSuffix(low, "+json") || strings.HasSuffix(low, "+xml")

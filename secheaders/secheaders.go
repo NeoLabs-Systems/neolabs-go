@@ -38,6 +38,8 @@ type Config struct {
 	HSTSMaxAgeSeconds int    // 0 disables Strict-Transport-Security
 	ReferrerPolicy    string // default strict-origin-when-cross-origin
 	CORP              string // Cross-Origin-Resource-Policy, default same-site
+	COOP              string // optional Cross-Origin-Opener-Policy, e.g. "same-origin"
+	COEP              string // optional Cross-Origin-Embedder-Policy, e.g. "credentialless" or "require-corp"
 	PermissionsPolicy string // optional, e.g. "camera=(self), payment=()"
 }
 
@@ -53,6 +55,12 @@ func Headers(cfg Config) http.Header {
 		corp = "same-site"
 	}
 	set("Cross-Origin-Resource-Policy", corp)
+	if cfg.COOP != "" {
+		set("Cross-Origin-Opener-Policy", cfg.COOP)
+	}
+	if cfg.COEP != "" {
+		set("Cross-Origin-Embedder-Policy", cfg.COEP)
+	}
 	referrer := cfg.ReferrerPolicy
 	if referrer == "" {
 		referrer = "strict-origin-when-cross-origin"

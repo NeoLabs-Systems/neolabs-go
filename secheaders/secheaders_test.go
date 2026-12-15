@@ -43,6 +43,13 @@ func TestBaselineHeaders(t *testing.T) {
 	if Headers(Config{}).Get("Content-Security-Policy") != "" {
 		t.Error("no CSP without a policy")
 	}
+	if Headers(Config{}).Get("Cross-Origin-Opener-Policy") != "" || Headers(Config{}).Get("Cross-Origin-Embedder-Policy") != "" {
+		t.Error("COOP/COEP must be off by default")
+	}
+	iso := Headers(Config{COOP: "same-origin", COEP: "credentialless"})
+	if iso.Get("Cross-Origin-Opener-Policy") != "same-origin" || iso.Get("Cross-Origin-Embedder-Policy") != "credentialless" {
+		t.Errorf("COOP/COEP mismatch: %v", iso)
+	}
 }
 
 func TestMiddlewareAppliesToEveryResponse(t *testing.T) {

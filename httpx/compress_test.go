@@ -49,3 +49,18 @@ func TestCompressJSONOnlyLargeJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestCompressIncludesWasm(t *testing.T) {
+	large := strings.Repeat("w", 4096)
+	h := Compress()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/wasm")
+		_, _ = io.WriteString(w, large)
+	}))
+	r := httptest.NewRequest("GET", "/app/main.dart.wasm", nil)
+	r.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("expected gzip for application/wasm, got %q", rec.Header().Get("Content-Encoding"))
+	}
+}
