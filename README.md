@@ -24,7 +24,9 @@ Shared Go foundation of the NeoLabs apps (NeoAgent, NeoRouter, NeoCloud, NeoReca
 | `servicemail` | SMTP & NeoRouter-mailbox transactional email sender with NeoLabs HTML templates |
 | `ssrf` | outbound HTTP client that only reaches public addresses |
 | `runtimecfg` | data directories (0700), private files (0600), `.env` loading, `HardenProcess` (umask), locked `AcquirePIDFile`, `NewLogger` |
-| `dbx` | SQLite (pure Go, FTS5), writer/reader pools, `user_version` migrations, `MigrateWithSnapshot`, `BaselineSteps` |
+| `dbx` | SQLite (pure Go, FTS5), writer/reader pools, new databases in incremental vacuum, `user_version` migrations, `MigrateWithSnapshot`, `BaselineSteps` |
+| `storekeep` | storage upkeep an app declares: age rules for log-like tables (batched deletes, env overrides), newest-N backup rotation, returning free SQLite pages (incremental vacuum; one quiet, space-checked compaction for older databases) |
+| `diskspace` | free and total bytes of a file system |
 | `dbx/cryptdb` | the same database encrypted at rest (pure Go, Adiantum), encrypting a plaintext one on first open |
 | `filebox` | Versioned AES-256-GCM authenticated whole-file/stream sealing with magic headers |
 | `realtime`, `wsgate`, `wsclient` | Socket.IO v4 / Engine.IO v4 server and bounded WebSocket gateway/client |

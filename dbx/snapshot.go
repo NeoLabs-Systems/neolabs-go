@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"time"
 
 	"github.com/NeoLabs-Systems/neolabs-go/runtimecfg"
+	"github.com/NeoLabs-Systems/neolabs-go/storekeep"
 )
 
 const defaultSnapshotKeep = 3
@@ -100,37 +100,6 @@ func snapshotBeforeMigration(ctx context.Context, db *sql.DB, current int, snaps
 }
 
 func pruneSnapshots(snapshotDir string, keep int) error {
-	entries, err := os.ReadDir(snapshotDir)
-	if err != nil {
-		return err
-	}
-	type snap struct {
-		name    string
-		modTime time.Time
-	}
-	var snaps []snap
-	for _, entry := range entries {
-		if entry.IsDir() || !migrationSnapshotName.MatchString(entry.Name()) {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		snaps = append(snaps, snap{name: entry.Name(), modTime: info.ModTime()})
-	}
-	sort.Slice(snaps, func(i, j int) bool {
-		if snaps[i].modTime.Equal(snaps[j].modTime) {
-			return snaps[i].name > snaps[j].name
-		}
-		return snaps[i].modTime.After(snaps[j].modTime)
-	})
-	if len(snaps) > keep {
-		for _, stale := range snaps[keep:] {
-			if err := os.Remove(filepath.Join(snapshotDir, stale.name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-		}
-	}
-	return nil
+	_, err := storekeep.KeepNewest(snapshotDir, migrationSnapshotName.MatchString, keep)
+	return err
 }

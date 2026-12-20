@@ -56,7 +56,10 @@ func Open(ctx context.Context, path string, o Options) (*DB, error) {
 	}
 	busy := fmt.Sprintf("busy_timeout(%d)", o.BusyTimeout.Milliseconds())
 
-	w, err := sql.Open("sqlite", dsn(path, busy, "journal_mode(WAL)", "foreign_keys(1)", "synchronous("+o.Synchronous+")"))
+	// auto_vacuum takes effect only on a database without tables, so a new one
+	// starts incremental and storekeep can return its free pages in small steps;
+	// on an existing database it does nothing.
+	w, err := sql.Open("sqlite", dsn(path, "auto_vacuum(2)", busy, "journal_mode(WAL)", "foreign_keys(1)", "synchronous("+o.Synchronous+")"))
 	if err != nil {
 		return nil, fmt.Errorf("dbx: open writer: %w", err)
 	}

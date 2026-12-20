@@ -148,3 +148,31 @@ func TestNewerDatabaseIsRefused(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// New databases start in incremental vacuum so freed pages can go back to the
+// file system; an existing database keeps its mode until it is rewritten.
+func TestNewDatabasesStartIncrementalExistingOnesAreLeft(t *testing.T) {
+	ctx := context.Background()
+	d := open(t)
+	var mode int
+	d.W.QueryRowContext(ctx, `PRAGMA auto_vacuum`).Scan(&mode)
+	if mode != 2 {
+		t.Fatalf("new database auto_vacuum %d", mode)
+	}
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	legacy, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy.ExecContext(ctx, `CREATE TABLE t (id INTEGER)`)
+	legacy.Close()
+	old, err := Open(ctx, path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	old.W.QueryRowContext(ctx, `PRAGMA auto_vacuum`).Scan(&mode)
+	if mode != 0 {
+		t.Fatalf("existing database auto_vacuum %d", mode)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NeoLabs-Systems/neolabs-go/diskspace"
 	"github.com/NeoLabs-Systems/neolabs-go/proc"
 )
 
@@ -117,5 +118,5 @@ func DiskCapacity(directory string) (availableBytes, totalBytes int64) {
 	if _, err := os.Stat(directory); err != nil {
 		return 0, 0
 	}
-	return diskCapacity(directory)
+	return diskspace.Capacity(directory)
 }
