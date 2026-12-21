@@ -1,0 +1,57 @@
+name: Check update signing key
+description: >
+  Fails a release before anything is committed, tagged or published when its
+  runtime archives could not be signed: the secret is missing, the public key is
+  missing, or the two are not a pair. Needs a checkout.
+
+inputs:
+  private_key:
+    description: Base64 PKCS#8 Ed25519 runtime signing private key secret
+    required: true
+  public_key_file:
+    description: Path to the committed Ed25519 public key file in the repository
+    required: true
+  secret_name:
+    description: Name of the repository secret shown in error diagnostics
+    required: false
+    default: RUNTIME_SIGNING_PRIVATE_KEY
+  keygen_command:
+    description: Command hint shown when the key pair is missing or mismatched
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Check the signing key pair
+      shell: bash
+      env:
+        SIGNING_KEY: ${{ inputs.private_key }}
+        PUBLIC_FILE: ${{ inputs.public_key_file }}
+        SECRET_NAME: ${{ inputs.secret_name }}
+        KEYGEN_CMD: ${{ inputs.keygen_command }}
+      run: |
+        set -euo pipefail
+        howto=""
+        if [[ -n "$KEYGEN_CMD" ]]; then
+          howto=" Generate a pair with '${KEYGEN_CMD}', commit the public key to ${PUBLIC_FILE} and store the private key as ${SECRET_NAME}."
+        fi
+        if [[ -z "$SIGNING_KEY" ]]; then
+          echo "::error::The ${SECRET_NAME} secret is not set.${howto}"
+          exit 1
+        fi
+        if [[ ! -s "$PUBLIC_FILE" ]] || [[ -z "$(tr -d '[:space:]' < "$PUBLIC_FILE")" ]]; then
+          echo "::error::${PUBLIC_FILE} holds no public key.${howto}"
+          exit 1
+        fi
+        # The last 32 bytes of the key, raw or DER encoded, are the Ed25519 key.
+        expected="$(tr -d '[:space:]' < "$PUBLIC_FILE" | base64 -d | tail -c 32 | base64)"
+        if ! actual="$(printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d \
+          | openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64)"; then
+          echo "::error::${SECRET_NAME} is not a base64 PKCS#8 private key.${howto}"
+          exit 1
+        fi
+        if [[ "$actual" != "$expected" ]]; then
+          echo "::error::${SECRET_NAME} does not match ${PUBLIC_FILE}.${howto}"
+          exit 1
+        fi

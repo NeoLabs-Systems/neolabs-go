@@ -86,10 +86,10 @@ var explicitMIME = map[string]string{
 
 // Handler serves a Flutter web application under Options.Prefix.
 type Handler struct {
-	opts       Options
-	extraNoSt  map[string]bool
-	mu         sync.RWMutex
-	manifest   manifestCache
+	opts      Options
+	extraNoSt map[string]bool
+	mu        sync.RWMutex
+	manifest  manifestCache
 }
 
 type manifestCache struct {

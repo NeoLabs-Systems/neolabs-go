@@ -18,10 +18,10 @@ import (
 type Config struct {
 	Window  time.Duration
 	Max     int
-	Message any                                            // JSON body of the 429 response
+	Message any                                                              // JSON body of the 429 response
 	OnLimit func(w http.ResponseWriter, r *http.Request, retryAfterSecs int) // optional custom 429 writer
-	Key     func(*http.Request) string                     // default: client IP
-	Now     func() time.Time                               // for tests
+	Key     func(*http.Request) string                                       // default: client IP
+	Now     func() time.Time                                                 // for tests
 }
 
 type entry struct {

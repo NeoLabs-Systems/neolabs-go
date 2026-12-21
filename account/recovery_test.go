@@ -297,7 +297,7 @@ func TestEmailChangeWithoutConfirmationAndTakenAtConfirmTime(t *testing.T) {
 	if err != nil || pending == "" {
 		t.Fatal(pending, err)
 	}
-	token := tokenOf(t, a.mail.last(t).Msg.ActionURL)
+	token := tokenOf(t, a.mail.lastTo(t, "late@example.com").Msg.ActionURL)
 	a.addUser("late", false, false) // takes late@example.com meanwhile
 	if _, err := a.rec.ConfirmEmail(ctx, token); err != ErrEmailTaken {
 		t.Fatalf("%v", err)

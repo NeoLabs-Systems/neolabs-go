@@ -57,3 +57,24 @@ func TestParseAndMask(t *testing.T) {
 		t.Fatal("mask")
 	}
 }
+
+func TestUpsertRemovesDuplicateKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("PORT=1\r\nOTHER=keep\r\nPORT=2\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Upsert(path, "PORT", "3"); err != nil {
+		t.Fatal(err)
+	}
+	values, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values["PORT"] != "3" || values["OTHER"] != "keep" {
+		t.Fatalf("Load = %v, want PORT=3 OTHER=keep", values)
+	}
+	raw, _ := os.ReadFile(path)
+	if string(raw) != "PORT=3\nOTHER=keep\n" {
+		t.Fatalf("raw = %q", raw)
+	}
+}

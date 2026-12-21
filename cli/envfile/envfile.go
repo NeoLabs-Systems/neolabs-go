@@ -87,8 +87,9 @@ func joinLines(lines []string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// Upsert replaces the first KEY= line or appends one. Newlines in the value
-// are removed so a value can never inject another key.
+// Upsert replaces the first KEY= line (dropping any duplicate lines for the
+// same key so last-wins loaders always see the new value) or appends one.
+// Newlines in the value are removed so a value can never inject another key.
 func Upsert(path, key, value string) error {
 	key, err := checkKey(key)
 	if err != nil {
@@ -101,23 +102,28 @@ func Upsert(path, key, value string) error {
 	}
 	var lines []string
 	if raw != "" {
-		lines = strings.Split(raw, "\n")
+		lines = strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
 	}
+	prefix := key + "="
 	replaced := false
-	for i, line := range lines {
-		if strings.HasPrefix(line, key+"=") {
-			lines[i] = key + "=" + value
-			replaced = true
-			break
+	out := make([]string, 0, len(lines)+1)
+	for _, line := range lines {
+		if strings.HasPrefix(line, prefix) {
+			if !replaced {
+				out = append(out, prefix+value)
+				replaced = true
+			}
+			continue
 		}
+		out = append(out, line)
 	}
 	if !replaced {
-		if n := len(lines); n > 0 && lines[n-1] == "" {
-			lines = lines[:n-1]
+		if n := len(out); n > 0 && out[n-1] == "" {
+			out = out[:n-1]
 		}
-		lines = append(lines, key+"="+value)
+		out = append(out, prefix+value)
 	}
-	return WriteAtomic(path, []byte(joinLines(lines)), 0o600)
+	return WriteAtomic(path, []byte(joinLines(out)), 0o600)
 }
 
 // Remove deletes every KEY= line; false when the file does not exist.

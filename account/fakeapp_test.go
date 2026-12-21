@@ -76,6 +76,18 @@ func (m *fakeMailer) last(t *testing.T) sent {
 	return all[len(all)-1]
 }
 
+func (m *fakeMailer) lastTo(t *testing.T, to string) sent {
+	t.Helper()
+	all := m.all()
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].To == to {
+			return all[i]
+		}
+	}
+	t.Fatalf("no mail sent to %q", to)
+	return sent{}
+}
+
 func tokenOf(t *testing.T, link string) string {
 	t.Helper()
 	u, err := url.Parse(link)
