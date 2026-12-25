@@ -171,6 +171,37 @@ func TestParseArgsRepairs(t *testing.T) {
 	}
 }
 
+func TestAllFailedDecodesOK(t *testing.T) {
+	ok := toolMessage("c1", map[string]any{"ok": true, "data": []string{"a"}})
+	if allFailed([]llm.Message{ok}) {
+		t.Fatalf("successful tool result counted as failure: %s", ok.Content)
+	}
+	bad := toolMessage("c2", map[string]any{"ok": false, "error": "nope"})
+	if !allFailed([]llm.Message{bad}) {
+		t.Fatalf("failed tool result counted as success: %s", bad.Content)
+	}
+}
+
+// Three read-only tool turns that all succeed must not abort the run.
+func TestThreeGoodReadTurnsDoNotAbort(t *testing.T) {
+	var created []map[string]any
+	model := &script{turns: []llm.Result{
+		{ToolCalls: []llm.ToolCall{call("c1", "list_keys", "{}")}},
+		{ToolCalls: []llm.ToolCall{call("c2", "list_keys", "{}")}},
+		{ToolCalls: []llm.ToolCall{call("c3", "list_keys", "{}")}},
+		{Content: "all done"},
+	}}
+	var events []Event
+	runner := &Runner{Model: model, Tools: registry(&created), System: "test", Emit: func(e Event) { events = append(events, e) }}
+	st := &State{}
+	runner.Send(context.Background(), st, "read keys three times")
+
+	last := events[len(events)-1]
+	if last.Outcome != OutcomeDone {
+		t.Fatalf("three successful tool turns aborted the run: outcome=%s text=%q", last.Outcome, last.Text)
+	}
+}
+
 func offers(tools []llm.Tool, name string) bool {
 	for _, tool := range tools {
 		if tool.Name == name {
