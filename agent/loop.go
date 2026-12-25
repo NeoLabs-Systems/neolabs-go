@@ -376,7 +376,14 @@ func allFailed(msgs []llm.Message) bool {
 			continue
 		}
 		seen = true
-		if text, _ := msg.Content.(string); strings.HasPrefix(text, `{"ok":true`) {
+		// toolMessage marshals a map, and encoding/json sorts keys, so a
+		// successful result starts with {"data":...,"ok":true} — never with
+		// {"ok":true. Decode the field instead of matching the prefix.
+		text, _ := msg.Content.(string)
+		var out struct {
+			OK bool `json:"ok"`
+		}
+		if json.Unmarshal([]byte(text), &out) == nil && out.OK {
 			return false
 		}
 	}
