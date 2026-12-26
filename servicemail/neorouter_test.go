@@ -3,6 +3,7 @@ package servicemail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -76,5 +77,23 @@ func TestNeoRouterErrorsAreReadable(t *testing.T) {
 	}
 	if err := (Sender{Cfg: Config{Enabled: true, NeoRouterMailbox: "mb1"}, NeoRouter: func(context.Context) (string, string) { return "", "" }}).Send(context.Background(), "a@example.test", Message{}); err != ErrNotConfigured {
 		t.Fatalf("disconnected: %v", err)
+	}
+}
+
+func TestNeoRouterMailTurnedOff(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":"EXTENSION_OFF","message":"Email is turned off for this account.","details":{"extension":"mail"}}}`))
+	}))
+	defer server.Close()
+	if _, err := SendableNeoRouterMailboxes(context.Background(), server.Client(), server.URL, "nr-key"); !errors.Is(err, ErrNeoRouterMailOff) {
+		t.Fatalf("mailboxes: %v", err)
+	}
+	sender := Sender{
+		Cfg: Config{Enabled: true, NeoRouterMailbox: "mb1"}, HTTPClient: server.Client(),
+		NeoRouter: func(context.Context) (string, string) { return server.URL, "nr-key" },
+	}
+	if err := sender.Send(context.Background(), "grace@example.test", Message{Subject: "Hi"}); !errors.Is(err, ErrNeoRouterMailOff) {
+		t.Fatalf("send: %v", err)
 	}
 }

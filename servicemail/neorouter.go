@@ -48,6 +48,10 @@ var neoRouterHeaders = map[string]bool{
 
 const neoRouterTimeout = 30 * time.Second
 
+// ErrNeoRouterMailOff is returned while email is turned off in NeoRouter,
+// where it is an extension people switch on.
+var ErrNeoRouterMailOff = errors.New("servicemail: email is turned off in NeoRouter; turn it on there under Extensions")
+
 func neoRouterURL(baseURL, path string) (string, error) {
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	parsed, err := url.Parse(base)
@@ -101,6 +105,9 @@ func neoRouterDo(ctx context.Context, client *http.Client, method, baseURL, key,
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &failure)
+		if failure.Error.Code == "EXTENSION_OFF" {
+			return ErrNeoRouterMailOff
+		}
 		if failure.Error.Message != "" {
 			return fmt.Errorf("servicemail: NeoRouter: %s", failure.Error.Message)
 		}
@@ -114,7 +121,8 @@ func neoRouterDo(ctx context.Context, client *http.Client, method, baseURL, key,
 	return nil
 }
 
-// NeoRouterMailboxes lists the mailboxes the key may use. client may be nil.
+// NeoRouterMailboxes lists the mailboxes the key may use; ErrNeoRouterMailOff
+// while NeoRouter has email turned off. client may be nil.
 func NeoRouterMailboxes(ctx context.Context, client *http.Client, baseURL, key string) ([]NeoRouterMailbox, error) {
 	if key == "" {
 		return nil, ErrNotConfigured
