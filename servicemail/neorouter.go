@@ -1,17 +1,16 @@
 package servicemail
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
+
+	"github.com/NeoLabs-Systems/neolabs-go/neorouter"
 )
 
 // NeoRouterConnection returns the NeoRouter API base URL (the "/v1" one apps
@@ -46,72 +45,24 @@ var neoRouterHeaders = map[string]bool{
 	"list-unsubscribe": true, "list-unsubscribe-post": true, "list-id": true,
 }
 
-const neoRouterTimeout = 30 * time.Second
-
 // ErrNeoRouterMailOff is returned while email is turned off in NeoRouter,
 // where it is an extension people switch on.
 var ErrNeoRouterMailOff = errors.New("servicemail: email is turned off in NeoRouter; turn it on there under Extensions")
 
-func neoRouterURL(baseURL, path string) (string, error) {
-	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	parsed, err := url.Parse(base)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-		return "", errors.New("servicemail: the NeoRouter address is not valid")
-	}
-	if !strings.HasSuffix(base, "/v1") {
-		base += "/v1"
-	}
-	return base + path, nil
-}
-
-func neoRouterDo(ctx context.Context, client *http.Client, method, baseURL, key, path string, body any, out any) error {
-	endpoint, err := neoRouterURL(baseURL, path)
-	if err != nil {
-		return err
-	}
-	var reader io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("servicemail: encode request: %w", err)
-		}
-		reader = bytes.NewReader(encoded)
-	}
-	ctx, cancel := context.WithTimeout(ctx, neoRouterTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
-	if err != nil {
-		return fmt.Errorf("servicemail: request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+key)
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+func neoRouterDo(ctx context.Context, client *http.Client, method, address, key, path string, body any, out any) error {
+	apiBase := neorouter.APIBase(address)
+	if apiBase == "" {
+		return errors.New("servicemail: the NeoRouter address is not valid")
 	}
 	if client == nil {
 		client = http.DefaultClient
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("servicemail: NeoRouter could not be reached: %w", err)
+	raw, _, err := neorouter.Do(ctx, client, apiBase, key, path, neorouter.CallOptions{Method: method, Body: body})
+	if neorouter.ExtensionOff(err) {
+		return ErrNeoRouterMailOff
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode >= 300 {
-		var failure struct {
-			Error struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		_ = json.Unmarshal(raw, &failure)
-		if failure.Error.Code == "EXTENSION_OFF" {
-			return ErrNeoRouterMailOff
-		}
-		if failure.Error.Message != "" {
-			return fmt.Errorf("servicemail: NeoRouter: %s", failure.Error.Message)
-		}
-		return fmt.Errorf("servicemail: NeoRouter answered %d", resp.StatusCode)
+	if err != nil {
+		return fmt.Errorf("servicemail: %w", err)
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {

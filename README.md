@@ -22,6 +22,7 @@ Shared Go foundation of the NeoLabs apps (NeoAgent, NeoRouter, NeoCloud, NeoReca
 | `pwpolicy` | shared password strength and acceptance policy |
 | `totp`, `webauthnx`, `qrlogin`, `pairing`, `oauthlogin`, `oauthclient` | 2FA/TOTP, WebAuthn passkeys, QR sign-in, phone pairing, external OAuth2 login, and OAuth2 API client |
 | `servicemail` | SMTP & NeoRouter-mailbox transactional email sender with NeoLabs HTML templates |
+| `neorouter` | an app's connection to a NeoRouter: device sign-in, the server connection in `NEOROUTER_*`, what the router offers per role, and the client for models, embeddings, images, web search and cloud sandboxes |
 | `ssrf` | outbound HTTP client that only reaches public addresses |
 | `runtimecfg` | data directories (0700), private files (0600), `.env` loading, `HardenProcess` (umask), locked `AcquirePIDFile`, `NewLogger` |
 | `dbx` | SQLite (pure Go, FTS5), writer/reader pools, new databases in incremental vacuum, `user_version` migrations, `MigrateWithSnapshot`, `BaselineSteps` |
