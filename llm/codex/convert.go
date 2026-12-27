@@ -253,6 +253,9 @@ func (p *Provider) buildRequest(msgs []llm.Message, tools []llm.Tool, opt llm.Op
 	if p.isReasoningModel(model) {
 		request.Set("reasoning", transport.NewObj().Set("effort", effort))
 	}
+	if id, _ := opt.Extra["sessionId"].(string); id != "" {
+		request.Set("prompt_cache_key", id)
+	}
 	return request
 }
 

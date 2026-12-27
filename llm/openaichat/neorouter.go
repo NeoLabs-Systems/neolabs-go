@@ -55,7 +55,20 @@ func NewNeoRouter(cfg transport.Config, cache *Cache) *Provider {
 	p := newBase("neorouter", cfg, "")
 	configureCustom(p)
 	p.vision = true // NeoRouter sends images only to models that can see them
+	p.streamUsage = true
 	p.window = func(model string) int { return cache.window(model, 128000) }
+	p.build = func(model string, msgs []any, tools []llm.Tool, opt llm.Options) *transport.Obj {
+		params := customBuild(model, msgs, tools, opt)
+		if id, _ := opt.Extra["sessionId"].(string); id != "" {
+			params.Set("session_id", id)
+			params.Set("prompt_cache_key", id)
+		}
+		lower := strings.ToLower(model)
+		if strings.HasPrefix(lower, "anthropic/") || strings.HasPrefix(lower, "~anthropic/") || strings.HasPrefix(lower, "claude") {
+			params.Set("cache_control", transport.NewObj().Set("type", "ephemeral"))
+		}
+		return params
+	}
 
 	apiBase := func() string { return strings.TrimRight(p.baseURL, "/") }
 	call := func(ctx context.Context, path string) (map[string]any, error) {

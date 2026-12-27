@@ -91,6 +91,9 @@ func configureOpenAI(p *Provider) {
 			params.Set("temperature", temperatureOr(opt, 0.7))
 			params.Set("max_tokens", maxTokensOr(opt, 16384))
 		}
+		if id, _ := opt.Extra["sessionId"].(string); id != "" {
+			params.Set("prompt_cache_key", id)
+		}
 		addTools(params, tools, toolChoiceOr(opt, "auto"))
 		return params
 	}

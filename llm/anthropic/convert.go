@@ -198,23 +198,22 @@ const ProviderContentBlocksKey = "providerContentBlocks"
 
 // convertMessages splits the transcript into the system blocks and API messages.
 func convertMessages(msgs []llm.Message) (system []any, messages []any) {
-	// A note added mid-run must not change the system block, or every cached turn
-	// after it would be lost. Later notes travel as text in the conversation.
-	toolTurnSeen := false
+	// A system note that arrives after conversation messages (history, memory
+	// recall, current clock, or mid-run steering) must stay in place as a user
+	// block instead of mutating the leading system prefix and busting the cache.
+	nonSystemSeen := false
 	for _, msg := range msgs {
 		if msg.Role == "system" {
 			text := llm.ContentText(msg.Content)
 			block := transport.NewObj().Set("type", "text").Set("text", text)
-			if toolTurnSeen {
+			if nonSystemSeen {
 				messages = append(messages, transport.NewObj().Set("role", "user").Set("content", []any{block}))
 				continue
 			}
 			system = append(system, block)
 			continue
 		}
-		if msg.Role == "assistant" && len(msg.ToolCalls) > 0 {
-			toolTurnSeen = true
-		}
+		nonSystemSeen = true
 		if msg.Role == "tool" {
 			result := transport.NewObj().Set("type", "tool_result").Set("tool_use_id", msg.ToolCallID)
 			switch c := msg.Content.(type) {
