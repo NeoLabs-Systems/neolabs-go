@@ -170,3 +170,44 @@ func TestIsolationOffAndRequireCorp(t *testing.T) {
 		t.Fatalf("expected require-corp headers: %v", rec.Header())
 	}
 }
+
+func TestPlainNameServesHashedFile(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"splash.0a1b2c3d.js": "splash",
+		"twice.11111111.js":  "old",
+		"twice.22222222.js":  "new",
+		"precache_manifest.json": `[
+			{"url":"splash.0a1b2c3d.js","urlHashed":true},
+			{"url":"twice.11111111.js","urlHashed":true},
+			{"url":"twice.22222222.js","urlHashed":true}
+		]`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := New(Options{Dir: func() string { return dir }})
+	get := func(url string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
+		return rec
+	}
+
+	rec := get("/app/splash.js")
+	if rec.Code != http.StatusOK || rec.Body.String() != "splash" {
+		t.Fatalf("plain name: %d %q", rec.Code, rec.Body.String())
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-cache" {
+		t.Fatalf("plain name Cache-Control=%q", cc)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "javascript") {
+		t.Fatalf("plain name Content-Type=%q", ct)
+	}
+	// Unknown, ambiguous and outdated hashed names stay missing.
+	for _, url := range []string{"/app/other.js", "/app/twice.js", "/app/splash.ffffffff.js", "/app/splash.css"} {
+		if code := get(url).Code; code != http.StatusNotFound {
+			t.Fatalf("%s: got %d", url, code)
+		}
+	}
+}

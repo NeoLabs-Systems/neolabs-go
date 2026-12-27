@@ -6,6 +6,7 @@ package flutterweb
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -156,7 +157,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.serveNotFound(w, r)
 			return
 		}
-		if h.serveAsset(w, r, root, dir, rel) {
+		if h.serveAsset(w, r, root, dir, rel, false) {
+			return
+		}
+		// --web-content-hash renames files that hand-written HTML and
+		// plugin runtimes still request by their plain names. The plain URL
+		// outlives a build, so it must be revalidated, never cached forever.
+		if hashed := h.hashedVariant(root, dir, rel); hashed != "" &&
+			h.serveAsset(w, r, root, dir, hashed, true) {
 			return
 		}
 		// A missing path with a file extension is a missing asset, never an SPA route.
@@ -196,7 +204,7 @@ func (h *Handler) applyIsolationHeaders(header http.Header) {
 	}
 }
 
-func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, root *os.Root, dir, rel string) bool {
+func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, root *os.Root, dir, rel string, revalidate bool) bool {
 	f, info, ok := openRegular(root, rel)
 	if !ok {
 		return false
@@ -204,7 +212,7 @@ func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, root *os.Ro
 	defer f.Close()
 
 	hashed := h.isContentHashed(root, dir, rel)
-	if alwaysRevalidate[path.Base(rel)] || h.extraNoSt[rel] {
+	if revalidate || alwaysRevalidate[path.Base(rel)] || h.extraNoSt[rel] {
 		hashed = false
 	}
 
@@ -278,6 +286,30 @@ func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, root *os.Ro
 func (h *Handler) isContentHashed(root *os.Root, dir, rel string) bool {
 	hashed := h.loadManifestHashed(root, dir)
 	return hashed[rel]
+}
+
+// hashedVariant returns the one content-hashed file the manifest lists for the
+// plain name rel (boot_splash.js -> boot_splash.d93a833d.js), or "" when there
+// is none or more than one.
+func (h *Handler) hashedVariant(root *os.Root, dir, rel string) string {
+	ext := path.Ext(rel)
+	prefix := strings.TrimSuffix(rel, ext) + "."
+	match := ""
+	for name := range h.loadManifestHashed(root, dir) {
+		digest, hasPrefix := strings.CutPrefix(name, prefix)
+		digest, hasExt := strings.CutSuffix(digest, ext)
+		if !hasPrefix || !hasExt || len(digest) != 8 {
+			continue
+		}
+		if _, err := hex.DecodeString(digest); err != nil {
+			continue
+		}
+		if match != "" {
+			return ""
+		}
+		match = name
+	}
+	return match
 }
 
 // loadManifestHashed reads precache_manifest.json emitted by
