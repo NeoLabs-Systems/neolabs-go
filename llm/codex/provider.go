@@ -356,6 +356,7 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 		emit := func(ev llm.Event) bool { return yield(ev, nil) }
 		var finalResponse *transport.Obj
 		var streamed []any
+		writing := map[string]*llm.ToolCall{} // by the id of their item
 		stopped := false
 		err = transport.ReadSSE(resp.Body, func(ev transport.SSEEvent) error {
 			if ev.Data == "" || ev.Data == "[DONE]" {
@@ -386,6 +387,20 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 						stopped = true
 						return io.EOF
 					}
+				}
+			case "response.output_item.added":
+				if item := event.Object("item"); item != nil && item.String("type") == "function_call" {
+					writing[item.String("id")] = &llm.ToolCall{ID: item.String("call_id"), Type: "function", Function: llm.FunctionCall{Name: item.String("name")}}
+				}
+			case "response.function_call_arguments.delta":
+				call := writing[event.String("item_id")]
+				if call == nil {
+					return nil
+				}
+				call.Function.Arguments += event.String("delta")
+				if opt.ToolDeltas && !emit(llm.Event{Type: llm.EventToolDelta, ToolCalls: []llm.ToolCall{*call}}) {
+					stopped = true
+					return io.EOF
 				}
 			case "response.output_item.done":
 				if item := event.Object("item"); item != nil {

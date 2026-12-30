@@ -59,6 +59,9 @@ type Options struct {
 	// JSON asks for a JSON object answer where the API has a switch for it
 	// (Anthropic has none).
 	JSON bool
+	// ToolDeltas adds an EventToolDelta to a stream for every piece of a tool
+	// call. Providers that deliver calls whole send none.
+	ToolDeltas bool
 	// Extra carries provider-specific settings the engine passes through.
 	Extra map[string]any
 }
@@ -102,6 +105,7 @@ type Result struct {
 const (
 	EventThinking  = "thinking"   // a reasoning delta: show it as thinking, never as the answer
 	EventContent   = "content"    // a text delta
+	EventToolDelta = "tool_delta" // the call being written, as far as it is; see Options.ToolDeltas
 	EventToolCalls = "tool_calls" // final event: the model wants tools run
 	EventDone      = "done"       // final event: the answer is complete
 )

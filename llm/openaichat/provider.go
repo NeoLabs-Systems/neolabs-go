@@ -239,7 +239,7 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 				return p.wrap(err, p.requestPrefix)
 			}
 			defer resp.Body.Close()
-			err = p.readStream(ctx, resp.Body, tools, func(ev llm.Event) bool { return yield(ev, nil) })
+			err = p.readStream(ctx, resp.Body, tools, opt.ToolDeltas, func(ev llm.Event) bool { return yield(ev, nil) })
 			return p.wrap(err, p.streamPrefix)
 		}
 		err = run()

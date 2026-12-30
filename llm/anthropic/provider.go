@@ -291,11 +291,17 @@ func (p *Provider) Stream(ctx context.Context, msgs []llm.Message, tools []llm.T
 						block.signature = e.Delta.Signature
 					}
 				case "input_json_delta":
-					if len(calls) > 0 {
-						calls[len(calls)-1].Function.Arguments += e.Delta.PartialJSON
-					}
 					if block != nil && block.typ == "tool_use" {
 						block.inputJSON += e.Delta.PartialJSON
+					}
+					if len(calls) == 0 {
+						return nil
+					}
+					call := &calls[len(calls)-1]
+					call.Function.Arguments += e.Delta.PartialJSON
+					if opt.ToolDeltas && !emit(llm.Event{Type: llm.EventToolDelta, ToolCalls: []llm.ToolCall{*call}}) {
+						consumer = false
+						return io.EOF
 					}
 				}
 			case "message_delta":

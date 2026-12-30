@@ -106,7 +106,7 @@ func declaredKeys(tools []llm.Tool) map[string]map[string]bool {
 	return out
 }
 
-func (p *Provider) readStream(ctx context.Context, body io.Reader, tools []llm.Tool, emit func(llm.Event) bool) error {
+func (p *Provider) readStream(ctx context.Context, body io.Reader, tools []llm.Tool, deltas bool, emit func(llm.Event) bool) error {
 	contentGuard := llm.NewStreamGuard()
 	known := declaredKeys(tools)
 	var (
@@ -206,6 +206,9 @@ func (p *Provider) readStream(ctx context.Context, body io.Reader, tools []llm.T
 				if err := check(argGuards[index].Feed(a), call.Function.Name); err != nil {
 					return err
 				}
+			}
+			if deltas && !emit(llm.Event{Type: llm.EventToolDelta, ToolCalls: []llm.ToolCall{*call}}) {
+				return errStopped
 			}
 		}
 		if choice.FinishReason != nil && *choice.FinishReason != "" {
