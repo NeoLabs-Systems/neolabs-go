@@ -4,10 +4,8 @@ description: >
   silicon and Intel, so build it once per release; this fails when any binary
   in the app is missing either. Run setup-flutter first.
 
-  Pick the runner with `runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}`. Apple
-  silicon builds about three times as fast. When GitHub has none to hand out,
-  set the variable MAC_RUNNER to macos-26-intel, for one repository or for the
-  whole organization; no commit is needed.
+  Apple silicon runners (macos-26) build about three times as fast as Intel
+  ones (macos-26-intel), and either builds the same app.
 
 inputs:
   args:
