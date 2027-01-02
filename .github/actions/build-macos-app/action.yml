@@ -18,18 +18,20 @@ outputs:
 runs:
   using: composite
   steps:
-    # Xcode's ibtool and actool ask the simulator service for a device even when
-    # they build for the Mac. On its first call the service reads through every
-    # installed iOS, tvOS and watchOS, which held the build up for 4 to 25
-    # minutes (https://github.com/actions/runner-images/issues/15247). GitHub
-    # throws the machine away after the job, so they can go.
-    - name: Remove the simulators
+    # Two services hold Xcode up on GitHub's machines. The simulator service
+    # reads through every installed iOS, tvOS and watchOS on its first call,
+    # also for Mac builds (https://github.com/actions/runner-images/issues/15247).
+    # The icon service often stops answering after the machine starts; ibtool
+    # then waits 10 minutes and more for the system icons. macOS starts it again
+    # by itself. GitHub throws the machine away after the job.
+    - name: Clear what holds Xcode up
       if: runner.environment == 'github-hosted'
       shell: bash
       run: |
         sudo rm -rf /System/Library/AssetsV2/com_apple_MobileAsset_*SimulatorRuntime \
           /Library/Developer/CoreSimulator/Images ||
-          echo "::warning::Could not remove the simulators; the build may take much longer."
+          echo "::warning::Could not remove the simulators; the build may take longer."
+        sudo killall -9 iconservicesd iconservicesagent || true
 
     - name: Build the app
       id: build
