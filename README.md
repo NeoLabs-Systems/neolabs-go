@@ -53,7 +53,7 @@ Apps keep their identity, setup configuration, data migrations and release asset
 
 The reusable Go and Flutter setup actions live in `.github/actions/setup-go` and `.github/actions/setup-flutter`. App workflows should reference these actions by an immutable commit SHA.
 
-`.github/actions/build-macos-app` builds the universal Flutter app for macOS and checks that it runs on Apple silicon and Intel. Mac jobs pick their runner with `runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}`: when GitHub has no Apple silicon runners, set the variable `MAC_RUNNER` to `macos-26-intel` instead of editing every workflow.
+`.github/actions/build-macos-app` builds the universal Flutter app for macOS and checks that it runs on Apple silicon and Intel. Mac jobs pick their runner with `runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}`. GitHub's Apple silicon machines build faster, but a job can wait many minutes for one; to try them, set the organization variable `MAC_RUNNER` to `macos-26` instead of editing every workflow.
 
 ```bash
 go vet ./... && go test -race ./...

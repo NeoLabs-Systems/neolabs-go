@@ -18,20 +18,24 @@ outputs:
 runs:
   using: composite
   steps:
-    # Two services hold Xcode up on GitHub's machines. The simulator service
-    # reads through every installed iOS, tvOS and watchOS on its first call,
-    # also for Mac builds (https://github.com/actions/runner-images/issues/15247).
-    # The icon service often stops answering after the machine starts; ibtool
-    # then waits 10 minutes and more for the system icons. macOS starts it again
-    # by itself. GitHub throws the machine away after the job.
-    - name: Clear what holds Xcode up
+    # GitHub's Intel machines have no usable graphics chip, so the icon service
+    # crashes whenever it draws. macOS doubles the wait before each restart, up
+    # to 10 minutes and more, and ibtool sits it out because it asks for the
+    # system icons. Switched off, ibtool carries on without them right away.
+    # Spotlight indexes every file the build writes. The simulators are only
+    # for iOS, tvOS and watchOS, but Xcode reads through them on its first call
+    # (https://github.com/actions/runner-images/issues/15247). GitHub throws the
+    # machine away after the job.
+    - name: Switch off what slows Xcode down
       if: runner.environment == 'github-hosted'
       shell: bash
       run: |
+        icons="gui/$(id -u)/com.apple.iconservices.iconservicesagent"
+        launchctl disable "$icons" && launchctl bootout "$icons" ||
+          echo "::warning::Could not switch off the icon service; the build may take much longer."
+        sudo mdutil -a -i off > /dev/null || true
         sudo rm -rf /System/Library/AssetsV2/com_apple_MobileAsset_*SimulatorRuntime \
-          /Library/Developer/CoreSimulator/Images ||
-          echo "::warning::Could not remove the simulators; the build may take longer."
-        sudo killall -9 iconservicesd iconservicesagent || true
+          /Library/Developer/CoreSimulator/Images || true
 
     - name: Build the app
       id: build
