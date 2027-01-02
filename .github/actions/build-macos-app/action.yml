@@ -21,6 +21,18 @@ outputs:
 runs:
   using: composite
   steps:
+    # Xcode asks the simulator service for a device even when it builds for the
+    # Mac, and on its first call the service reads every installed iOS version:
+    # minutes of waiting, https://github.com/actions/runner-images/issues/15247.
+    # GitHub's machines are thrown away after the job, so the images can go.
+    - name: Keep simulators and Spotlight out of the build
+      if: runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        sudo mdutil -a -i off > /dev/null 2>&1 || true
+        sudo rm -rf /Library/Developer/CoreSimulator/Images || true
+        sudo killall simdiskimaged com.apple.CoreSimulator.CoreSimulatorService 2> /dev/null || true
+
     # The native plugins change rarely but take most of the build, so their
     # compiled code is kept between builds. Xcode looks it up by content: what
     # changed is compiled again.
