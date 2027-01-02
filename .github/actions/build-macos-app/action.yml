@@ -44,9 +44,10 @@ runs:
         while IFS= read -r arg; do
           if [[ -n "$arg" ]]; then args+=("$arg"); fi
         done <<< "$ARGS"
+        sudo mdutil -a -i off || true
         uptime; ps -Ao time,comm > /tmp/ps0; (while sleep 15; do echo "== $(date +%T) $(sysctl -n vm.loadavg) idle $(top -l 2 -n 0 -s 1 | grep 'CPU usage' | tail -1)"; ps -Ao %cpu,comm -r | sed -n 2,7p; done > /tmp/top.log 2>&1) & w=$!
         (cd flutter_app && flutter build macos "${args[@]}" -v)
-        kill $w; uptime; echo "--TOP"; cat /tmp/top.log; echo "--CPU"; ps -Ao time,comm | sort -r | head -25
+        kill $w; uptime; echo "--TOP"; cat /tmp/top.log; echo "--CPU"; ps -Ao time,comm | sort -r | sed -n 1,25p
         app="$(find flutter_app/build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' | head -n 1)"
         if [[ -z "$app" ]]; then
           echo "::error::flutter build macos produced no app."
