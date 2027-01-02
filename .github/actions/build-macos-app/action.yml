@@ -4,9 +4,6 @@ description: >
   silicon and Intel, so build it once per release; this fails when any binary
   in the app is missing either. Run setup-flutter first.
 
-  Apple silicon runners (macos-26) build about three times as fast as Intel
-  ones (macos-26-intel), and either builds the same app.
-
 inputs:
   args:
     description: Arguments for flutter build macos, one per line
@@ -21,50 +18,24 @@ outputs:
 runs:
   using: composite
   steps:
-    # Xcode asks the simulator service for a device even when it builds for the
-    # Mac, and on its first call the service reads every installed iOS version:
-    # minutes of waiting, https://github.com/actions/runner-images/issues/15247.
-    # GitHub's machines are thrown away after the job, so the images can go.
-    - name: Keep simulators and Spotlight out of the build
+    # Xcode's ibtool and actool ask the simulator service for a device even when
+    # they build for the Mac. On its first call the service reads through every
+    # installed iOS, tvOS and watchOS, which held the build up for 4 to 25
+    # minutes (https://github.com/actions/runner-images/issues/15247). GitHub
+    # throws the machine away after the job, so they can go.
+    - name: Remove the simulators
       if: runner.environment == 'github-hosted'
       shell: bash
       run: |
-        sudo mdutil -a -i off > /dev/null 2>&1 || true
-        sudo rm -rf /Library/Developer/CoreSimulator/Images || true
-        sudo killall simdiskimaged com.apple.CoreSimulator.CoreSimulatorService 2> /dev/null || true
-
-    # The native plugins change rarely but take most of the build, so their
-    # compiled code is kept between builds. Xcode looks it up by content: what
-    # changed is compiled again.
-    - name: Find the native plugins
-      id: native
-      shell: bash
-      run: |
-        set -euo pipefail
-        xcode="$(xcodebuild -version | tr '\n' ' ')"
-        plugins="$(jq -r '.plugins.macos[].path' flutter_app/.flutter-plugins-dependencies | sort)"
-        echo "prefix=xcode-$RUNNER_ARCH-$(shasum <<< "$xcode" | cut -c1-8)-" >> "$GITHUB_OUTPUT"
-        echo "plugins=$(shasum <<< "$plugins" | cut -c1-16)" >> "$GITHUB_OUTPUT"
-        {
-          echo "COMPILATION_CACHE_ENABLE_CACHING = YES"
-          echo "COMPILATION_CACHE_CAS_PATH = $RUNNER_TEMP/xcode-cache"
-          echo "COMPILATION_CACHE_KEEP_CAS_DIRECTORY = YES"
-        } > "$RUNNER_TEMP/compilation-cache.xcconfig"
-
-    - name: Restore compiled native code
-      id: cache
-      uses: actions/cache/restore@v5
-      with:
-        path: ${{ runner.temp }}/xcode-cache
-        key: ${{ steps.native.outputs.prefix }}${{ steps.native.outputs.plugins }}
-        restore-keys: ${{ steps.native.outputs.prefix }}
+        sudo rm -rf /System/Library/AssetsV2/com_apple_MobileAsset_*SimulatorRuntime \
+          /Library/Developer/CoreSimulator/Images ||
+          echo "::warning::Could not remove the simulators; the build may take much longer."
 
     - name: Build the app
       id: build
       shell: bash
       env:
         ARGS: ${{ inputs.args }}
-        XCODE_XCCONFIG_FILE: ${{ runner.temp }}/compilation-cache.xcconfig
       run: |
         set -euo pipefail
         args=(--release --no-pub)
@@ -72,7 +43,6 @@ runs:
           if [[ -n "$arg" ]]; then args+=("$arg"); fi
         done <<< "$ARGS"
         (cd flutter_app && flutter build macos "${args[@]}")
-        du -sh "$RUNNER_TEMP/xcode-cache" || true
         app="$(find flutter_app/build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' | head -n 1)"
         if [[ -z "$app" ]]; then
           echo "::error::flutter build macos produced no app."
@@ -98,10 +68,3 @@ runs:
           done
         done < <(find "$APP/Contents" -type f \( -perm -u+x -o -name '*.dylib' \) -print0)
         exit "$failed"
-
-    - name: Keep compiled native code
-      if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
-      with:
-        path: ${{ runner.temp }}/xcode-cache
-        key: ${{ steps.native.outputs.prefix }}${{ steps.native.outputs.plugins }}
