@@ -16,6 +16,19 @@ runs:
         channel: stable
         flutter-version: '3.50.2'
         cache: true
+        # A key of its own for the smaller copy below; empty means the default.
+        cache-key: ${{ runner.os == 'macOS' && 'flutter-:os:-:channel:-:version:-:arch:-macos-only-:hash:' || '' }}
+
+    # Half of Flutter for Mac is for building iOS and Android apps. Without it
+    # the cached copy is unpacked faster; Flutter fetches what is missing.
+    - name: Keep only what Mac apps need
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        engine="$FLUTTER_ROOT/bin/cache/artifacts/engine"
+        rm -rf "$engine"/ios* "$engine"/android-* "$FLUTTER_ROOT/bin/cache/flutter_web_sdk"
+        du -sh "$FLUTTER_ROOT"
 
     - name: Install Flutter dependencies
       if: inputs.pub-get == 'true'
