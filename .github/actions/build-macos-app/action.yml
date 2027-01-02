@@ -1,0 +1,62 @@
+name: Build macOS app
+description: >
+  Builds the Flutter macOS release app in flutter_app. One build runs on Apple
+  silicon and Intel, so build it once per release; this fails when any binary
+  in the app is missing either. Run setup-flutter first.
+
+  Pick the runner with `runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}`. Apple
+  silicon builds about three times as fast. When GitHub has none to hand out,
+  set the variable MAC_RUNNER to macos-26-intel, for one repository or for the
+  whole organization; no commit is needed.
+
+inputs:
+  args:
+    description: Arguments for flutter build macos, one per line
+    required: false
+    default: ''
+
+outputs:
+  app:
+    description: Path of the built app, from the repository root
+    value: ${{ steps.build.outputs.app }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build the app
+      id: build
+      shell: bash
+      env:
+        ARGS: ${{ inputs.args }}
+      run: |
+        set -euo pipefail
+        args=(--release --no-pub)
+        while IFS= read -r arg; do
+          if [[ -n "$arg" ]]; then args+=("$arg"); fi
+        done <<< "$ARGS"
+        (cd flutter_app && flutter build macos "${args[@]}")
+        app="$(find flutter_app/build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' | head -n 1)"
+        if [[ -z "$app" ]]; then
+          echo "::error::flutter build macos produced no app."
+          exit 1
+        fi
+        echo "app=$app" >> "$GITHUB_OUTPUT"
+
+    - name: Check that it runs on Apple silicon and Intel
+      shell: bash
+      env:
+        APP: ${{ steps.build.outputs.app }}
+      run: |
+        set -euo pipefail
+        failed=0
+        while IFS= read -r -d '' file; do
+          archs="$(lipo -archs "$file" 2>/dev/null)" || continue
+          echo "${file#"$APP"/}: $archs"
+          for arch in arm64 x86_64; do
+            if [[ " $archs " != *" $arch "* ]]; then
+              echo "::error::${file#"$APP"/} is missing $arch (has $archs)."
+              failed=1
+            fi
+          done
+        done < <(find "$APP/Contents" -type f \( -perm -u+x -o -name '*.dylib' \) -print0)
+        exit "$failed"
