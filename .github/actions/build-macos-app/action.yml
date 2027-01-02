@@ -23,11 +23,38 @@ outputs:
 runs:
   using: composite
   steps:
+    # The native plugins change rarely but take most of the build, so their
+    # compiled code is kept between builds. Xcode looks it up by content: what
+    # changed is compiled again.
+    - name: Find the native plugins
+      id: native
+      shell: bash
+      run: |
+        set -euo pipefail
+        xcode="$(xcodebuild -version | tr '\n' ' ')"
+        plugins="$(jq -r '.plugins.macos[].path' flutter_app/.flutter-plugins-dependencies | sort)"
+        echo "prefix=xcode-$RUNNER_ARCH-$(shasum <<< "$xcode" | cut -c1-8)-" >> "$GITHUB_OUTPUT"
+        echo "plugins=$(shasum <<< "$plugins" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        {
+          echo "COMPILATION_CACHE_ENABLE_CACHING = YES"
+          echo "COMPILATION_CACHE_CAS_PATH = $RUNNER_TEMP/xcode-cache"
+          echo "COMPILATION_CACHE_KEEP_CAS_DIRECTORY = YES"
+        } > "$RUNNER_TEMP/compilation-cache.xcconfig"
+
+    - name: Restore compiled native code
+      id: cache
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ runner.temp }}/xcode-cache
+        key: ${{ steps.native.outputs.prefix }}${{ steps.native.outputs.plugins }}
+        restore-keys: ${{ steps.native.outputs.prefix }}
+
     - name: Build the app
       id: build
       shell: bash
       env:
         ARGS: ${{ inputs.args }}
+        XCODE_XCCONFIG_FILE: ${{ runner.temp }}/compilation-cache.xcconfig
       run: |
         set -euo pipefail
         args=(--release --no-pub)
@@ -35,6 +62,7 @@ runs:
           if [[ -n "$arg" ]]; then args+=("$arg"); fi
         done <<< "$ARGS"
         (cd flutter_app && flutter build macos "${args[@]}")
+        du -sh "$RUNNER_TEMP/xcode-cache" || true
         app="$(find flutter_app/build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' | head -n 1)"
         if [[ -z "$app" ]]; then
           echo "::error::flutter build macos produced no app."
@@ -60,3 +88,10 @@ runs:
           done
         done < <(find "$APP/Contents" -type f \( -perm -u+x -o -name '*.dylib' \) -print0)
         exit "$failed"
+
+    - name: Keep compiled native code
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ runner.temp }}/xcode-cache
+        key: ${{ steps.native.outputs.prefix }}${{ steps.native.outputs.plugins }}
